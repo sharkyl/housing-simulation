@@ -70,15 +70,16 @@ const buildOccupancyData = ({ annualGrowthRate, stayLength, monthlyInflow }) => 
   return data
 }
 
-const getOccupancyStyles = (rate) => {
+const getOccupancyStyles = (rate, isLight) => {
   const numRate = Number(rate)
   if (numRate >= 92 && numRate <= 94) {
-    return { color: '#6ee7b7', fontWeight: 700, transition: 'all 0.3s' }
+    return { color: isLight ? '#15803d' : '#6ee7b7', fontWeight: 700, transition: 'all 0.3s' }
   }
   return { transition: 'all 0.3s' }
 }
 
-const HousingSimulation = () => {
+const HousingSimulation = ({ theme = 'dark' }) => {
+  const isLight = theme === 'light'
   const [housingCost, setHousingCost] = useState(40000)
   const [monthlyInflow, setMonthlyInflow] = useState(70)
   const [stayLength, setStayLength] = useState(10)
@@ -214,10 +215,10 @@ const HousingSimulation = () => {
 
             <tr>
               <td colSpan="2" className="text-sm">
-                Month 1 occupancy rate: <span style={getOccupancyStyles(month1Occupancy)}>{month1Occupancy}%</span>
+                Month 1 occupancy rate: <span style={getOccupancyStyles(month1Occupancy, isLight)}>{month1Occupancy}%</span>
               </td>
               <td className="text-sm">
-                Year 10 occupancy rate: <span style={getOccupancyStyles(endingOccupancy)}>{endingOccupancy}%</span>
+                Year 10 occupancy rate: <span style={getOccupancyStyles(endingOccupancy, isLight)}>{endingOccupancy}%</span>
               </td>
             </tr>
 
@@ -237,28 +238,40 @@ const HousingSimulation = () => {
         <div className="chart-area">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={occupancyData} margin={{ top: 25, right: 30, left: 20, bottom: 25 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1f2431" />
-              <XAxis dataKey="year" tick={{ fill: '#cbd5e1' }} label={{ value: 'Years', position: 'bottom', dy: 5, fill: '#aab3c2' }} />
-              <YAxis yAxisId="left" tick={{ fill: '#cbd5e1' }} label={{ value: 'Units', angle: -90, position: 'insideLeft', fill: '#aab3c2' }} />
+              <CartesianGrid strokeDasharray="3 3" stroke={isLight ? '#d8dee5' : '#1f2431'} />
+              <XAxis
+                dataKey="year"
+                tick={{ fill: isLight ? '#475569' : '#cbd5e1' }}
+                label={{ value: 'Years', position: 'bottom', dy: 5, fill: isLight ? '#5a6774' : '#aab3c2' }}
+              />
+              <YAxis
+                yAxisId="left"
+                tick={{ fill: isLight ? '#475569' : '#cbd5e1' }}
+                label={{ value: 'Units', angle: -90, position: 'insideLeft', fill: isLight ? '#5a6774' : '#aab3c2' }}
+              />
               <YAxis
                 yAxisId="right"
                 orientation="right"
                 domain={[0, 100]}
-                tick={{ fill: '#cbd5e1' }}
-                label={{ value: 'Occupancy %', angle: 90, position: 'insideRight', fill: '#aab3c2' }}
+                tick={{ fill: isLight ? '#475569' : '#cbd5e1' }}
+                label={{ value: 'Occupancy %', angle: 90, position: 'insideRight', fill: isLight ? '#5a6774' : '#aab3c2' }}
               />
               <Tooltip
-                contentStyle={{ background: '#0f1118', border: '1px solid var(--border)', color: '#e9eef7' }}
+                contentStyle={{
+                  background: isLight ? '#ffffff' : '#0f1118',
+                  border: '1px solid var(--border)',
+                  color: isLight ? '#15202b' : '#e9eef7',
+                }}
                 labelFormatter={(label) => `Year ${label}`}
                 formatter={(value, name) => {
                   if (name === 'occupancyRate') return `${value}%`
                   return value.toLocaleString()
                 }}
               />
-              <Legend verticalAlign="top" height={36} wrapperStyle={{ color: '#aab3c2' }} />
-              <Line type="monotone" dataKey="units" stroke="#3b82f6" name="Total units" yAxisId="left" strokeWidth={2} />
-              <Line type="monotone" dataKey="occupied" stroke="#6ee7b7" name="Occupied units" yAxisId="left" strokeWidth={2} />
-              <Line type="monotone" dataKey="occupancyRate" stroke="#f97316" name="Occupancy rate" yAxisId="right" strokeWidth={2} />
+              <Legend verticalAlign="top" height={36} wrapperStyle={{ color: isLight ? '#475569' : '#aab3c2' }} />
+              <Line type="monotone" dataKey="units" stroke={isLight ? '#2563eb' : '#3b82f6'} name="Total units" yAxisId="left" strokeWidth={2} />
+              <Line type="monotone" dataKey="occupied" stroke={isLight ? '#15803d' : '#6ee7b7'} name="Occupied units" yAxisId="left" strokeWidth={2} />
+              <Line type="monotone" dataKey="occupancyRate" stroke={isLight ? '#ea580c' : '#f97316'} name="Occupancy rate" yAxisId="right" strokeWidth={2} />
             </LineChart>
           </ResponsiveContainer>
         </div>

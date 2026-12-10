@@ -33,7 +33,8 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 
 const SELECTOR_GROUPS = ['Program Totals', 'Permanent Housing Types', 'Shelter & Crisis Types']
 
-const HousingCostCalculator = () => {
+const HousingCostCalculator = ({ theme = 'dark' }) => {
+  const isLight = theme === 'light'
   const [selectedId, setSelectedId] = useState('all-housing')
   const [assumptions, setAssumptions] = useState(DEFAULT_ASSUMPTIONS)
   const [showAssumptions, setShowAssumptions] = useState(false)
@@ -565,7 +566,7 @@ const HousingCostCalculator = () => {
         <div className="hc-lva-strip">
           <div className="stat-pill">
             <div className="k">PSH – Acquired (All-In)</div>
-            <div className="v" style={{ color: '#38bdf8', fontWeight: 700 }}>
+            <div className="v hc-text-dynamic" style={{ fontWeight: 700 }}>
               {formatCurrency(acquiredMetrics.totalAnnual)} / yr
             </div>
             <div className="hc-pill-footnote">
@@ -583,11 +584,8 @@ const HousingCostCalculator = () => {
           <div className="stat-pill">
             <div className="k">Lease vs. Acquisition Spread</div>
             <div
-              className="v"
-              style={{
-                fontWeight: 700,
-                color: acquiredMetrics.leaseSavingsPerYear > 0 ? '#facc15' : '#34d399',
-              }}
+              className={`v ${acquiredMetrics.leaseSavingsPerYear > 0 ? 'hc-text-warn' : 'hc-text-good'}`}
+              style={{ fontWeight: 700 }}
             >
               {acquiredMetrics.leaseSavingsPerYear > 0
                 ? `Leasing saves ${formatCurrency(acquiredMetrics.leaseSavingsPerYear)}/yr`
@@ -607,26 +605,30 @@ const HousingCostCalculator = () => {
               layout="vertical"
               margin={{ top: 26, right: 32, left: 12, bottom: 12 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#1f2431" horizontal={false} />
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke={isLight ? '#d8dee5' : '#1f2431'}
+                horizontal={false}
+              />
               <XAxis
                 type="number"
                 domain={[0, 150000]}
-                tick={{ fill: '#cbd5e1', fontSize: 12 }}
+                tick={{ fill: isLight ? '#475569' : '#cbd5e1', fontSize: 12 }}
                 tickFormatter={(v) => `$${Math.round(v / 1000)}k`}
               />
               <YAxis
                 type="category"
                 dataKey="name"
                 width={195}
-                tick={{ fill: '#e9eef7', fontSize: 12 }}
+                tick={{ fill: isLight ? '#15202b' : '#e9eef7', fontSize: 12 }}
               />
               <Tooltip
-                cursor={{ fill: 'rgba(139, 179, 255, 0.08)' }}
+                cursor={{ fill: isLight ? 'rgba(11, 92, 122, 0.08)' : 'rgba(139, 179, 255, 0.08)' }}
                 contentStyle={{
-                  background: '#0f1118',
-                  border: '1px solid #2a3142',
+                  background: isLight ? '#ffffff' : '#0f1118',
+                  border: isLight ? '1px solid #cbd5e1' : '1px solid #2a3142',
                   borderRadius: 10,
-                  color: '#e9eef7',
+                  color: isLight ? '#15202b' : '#e9eef7',
                 }}
                 formatter={(value, _name, props) => [
                   `${formatCurrency(value)} / yr (${formatCurrency(value / 12)}/mo)`,
@@ -635,13 +637,13 @@ const HousingCostCalculator = () => {
               />
               <ReferenceLine
                 x={costPerUnit}
-                stroke="#f97316"
+                stroke={isLight ? '#ea580c' : '#f97316'}
                 strokeWidth={2}
                 strokeDasharray="5 4"
                 label={{
                   value: `Selected: ${formatCompactCurrency(costPerUnit)}`,
                   position: 'top',
-                  fill: '#fb923c',
+                  fill: isLight ? '#c2410c' : '#fb923c',
                   fontSize: 12,
                 }}
               />
@@ -657,9 +659,16 @@ const HousingCostCalculator = () => {
                 style={{ cursor: 'pointer' }}
               >
                 {chartData.map((entry) => {
-                  let fill = entry.category === 'housing' ? '#3b82f6' : '#64748b'
-                  if (entry.isDynamic) fill = '#38bdf8'
-                  if (Math.abs(entry.annualCost - costPerUnit) <= 1000) fill = '#f97316'
+                  let fill =
+                    entry.category === 'housing'
+                      ? isLight
+                        ? '#2563eb'
+                        : '#3b82f6'
+                      : isLight
+                      ? '#94a3b8'
+                      : '#64748b'
+                  if (entry.isDynamic) fill = isLight ? '#0284c7' : '#38bdf8'
+                  if (Math.abs(entry.annualCost - costPerUnit) <= 1000) fill = isLight ? '#ea580c' : '#f97316'
                   return <Cell key={entry.id} fill={fill} />
                 })}
               </Bar>
@@ -849,7 +858,7 @@ const HousingCostCalculator = () => {
               </div>
               <div className="hc-modal-summary-row total">
                 <span>Total All-In Acquired PSH Cost</span>
-                <strong style={{ color: '#38bdf8' }}>
+                <strong className="hc-text-dynamic">
                   {formatCurrency(acquiredMetrics.totalAnnual)} / yr
                 </strong>
               </div>

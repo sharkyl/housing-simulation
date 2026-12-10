@@ -13,7 +13,7 @@ const MODEL = {
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x))
 
-const TradeoffsModel = () => {
+const TradeoffsModel = ({ theme = 'dark' }) => {
   const breadthInputRef = useRef(null)
   const taxInputRef = useRef(null)
   const breadthLabelRef = useRef(null)
@@ -26,6 +26,25 @@ const TradeoffsModel = () => {
   const allocCanvasRef = useRef(null)
 
   useEffect(() => {
+    const isLight = theme === 'light'
+    const palette = isLight
+      ? {
+          frame: '#cbd5e1',
+          grid: '#e2e8f0',
+          muted: '#5a6774',
+          ink: '#0f172a',
+          guide: '#94a3b8',
+          curve: '#0b5c7a',
+        }
+      : {
+          frame: '#202532',
+          grid: '#2a2f3a',
+          muted: '#aab3c2',
+          ink: '#e9eef7',
+          guide: '#aab3c2',
+          curve: '#e9eef7',
+        }
+
     const breadthEl = breadthInputRef.current
     const taxEl = taxInputRef.current
     const breadthLabel = breadthLabelRef.current
@@ -86,11 +105,11 @@ const TradeoffsModel = () => {
 
     const drawAxes = (ctx, plot, xLabel, yLabel) => {
       const { x0, y0, w, h } = plot
-      ctx.strokeStyle = '#202532'
+      ctx.strokeStyle = palette.frame
       ctx.lineWidth = 1
       ctx.strokeRect(x0, y0, w, h)
 
-      ctx.strokeStyle = '#2a2f3a'
+      ctx.strokeStyle = palette.grid
       ctx.beginPath()
       const gridN = 5
       for (let i = 1; i < gridN; i++) {
@@ -103,7 +122,7 @@ const TradeoffsModel = () => {
       }
       ctx.stroke()
 
-      ctx.fillStyle = '#aab3c2'
+      ctx.fillStyle = palette.muted
       ctx.font = '12px system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif'
       ctx.textAlign = 'left'
       ctx.fillText(xLabel, x0 + 8, y0 + h + 22)
@@ -116,7 +135,7 @@ const TradeoffsModel = () => {
       ctx.restore()
     }
 
-    const drawLine = (ctx, points, stroke = '#e9eef7', width = 2) => {
+    const drawLine = (ctx, points, stroke = palette.curve, width = 2) => {
       if (!points.length) return
       ctx.strokeStyle = stroke
       ctx.lineWidth = width
@@ -126,7 +145,7 @@ const TradeoffsModel = () => {
       ctx.stroke()
     }
 
-    const drawDot = (ctx, x, y, r = 5, fill = '#e9eef7') => {
+    const drawDot = (ctx, x, y, r = 5, fill = palette.ink) => {
       ctx.fillStyle = fill
       ctx.beginPath()
       ctx.arc(x, y, r, 0, Math.PI * 2)
@@ -134,7 +153,7 @@ const TradeoffsModel = () => {
     }
 
     const drawVGuide = (ctx, x, plot) => {
-      ctx.strokeStyle = '#aab3c2'
+      ctx.strokeStyle = palette.guide
       ctx.lineWidth = 1
       ctx.beginPath()
       ctx.moveTo(x, plot.y0)
@@ -142,7 +161,7 @@ const TradeoffsModel = () => {
       ctx.stroke()
     }
 
-    const drawText = (ctx, x, y, text, color = '#e9eef7', align = 'left') => {
+    const drawText = (ctx, x, y, text, color = palette.ink, align = 'left') => {
       ctx.fillStyle = color
       ctx.font = '12px system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif'
       ctx.textAlign = align
@@ -202,13 +221,13 @@ const TradeoffsModel = () => {
         const y = plot1.y0 + plot1.h - (r / (maxR || 1)) * plot1.h
         pts1.push({ x, y })
       }
-      drawLine(lafferCtx, pts1, '#e9eef7', 2)
+      drawLine(lafferCtx, pts1, palette.curve, 2)
 
       const xTax = plot1.x0 + tax01 * plot1.w
       const yTax = plot1.y0 + plot1.h - (revenue / (maxR || 1)) * plot1.h
       drawVGuide(lafferCtx, xTax, plot1)
-      drawDot(lafferCtx, xTax, yTax, 5, '#e9eef7')
-      drawText(lafferCtx, xTax + 8, yTax - 8, `(${tax}%, ${revenue.toFixed(2)})`, '#e9eef7', 'left')
+      drawDot(lafferCtx, xTax, yTax, 5, palette.ink)
+      drawText(lafferCtx, xTax + 8, yTax - 8, `(${tax}%, ${revenue.toFixed(2)})`, palette.ink, 'left')
 
       let peakI = 0
       for (let i = 1; i < Rs.length; i++) if (Rs[i] > Rs[peakI]) peakI = i
@@ -216,8 +235,8 @@ const TradeoffsModel = () => {
       const peakR = Rs[peakI]
       const xPeak = plot1.x0 + peakT * plot1.w
       const yPeak = plot1.y0 + plot1.h - (peakR / (maxR || 1)) * plot1.h
-      drawDot(lafferCtx, xPeak, yPeak, 4, '#aab3c2')
-      drawText(lafferCtx, xPeak, plot1.y0 + 12, 'Peak revenue', '#aab3c2', 'center')
+      drawDot(lafferCtx, xPeak, yPeak, 4, palette.muted)
+      drawText(lafferCtx, xPeak, plot1.y0 + 12, 'Peak revenue', palette.muted, 'center')
 
       const W2 = allocCanvas.clientWidth || allocCanvas.parentElement.clientWidth
       const H2 = allocCanvas.clientHeight || 360
@@ -244,13 +263,13 @@ const TradeoffsModel = () => {
         const y = plot2.y0 + plot2.h - (hh / (maxH || 1)) * plot2.h
         pts2.push({ x, y })
       }
-      drawLine(allocCtx, pts2, '#e9eef7', 2)
+      drawLine(allocCtx, pts2, palette.curve, 2)
 
       const xB = plot2.x0 + breadth01 * plot2.w
       const yB = plot2.y0 + plot2.h - (h / (maxH || 1)) * plot2.h
       drawVGuide(allocCtx, xB, plot2)
-      drawDot(allocCtx, xB, yB, 5, '#e9eef7')
-      drawText(allocCtx, xB + 8, yB - 8, `(${breadth}%, ${h.toFixed(3)})`, '#e9eef7', 'left')
+      drawDot(allocCtx, xB, yB, 5, palette.ink)
+      drawText(allocCtx, xB + 8, yB - 8, `(${breadth}%, ${h.toFixed(3)})`, palette.ink, 'left')
     }
 
     breadthEl.addEventListener('input', render)
@@ -263,7 +282,7 @@ const TradeoffsModel = () => {
       taxEl.removeEventListener('input', render)
       window.removeEventListener('resize', render)
     }
-  }, [])
+  }, [theme])
 
   return (
     <div className="tradeoffs-wrap page-shell">

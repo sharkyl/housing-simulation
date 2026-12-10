@@ -1,8 +1,8 @@
 import React from 'react'
 
-const ModelCard = ({ title, description, href }) => (
+const ModelCard = ({ eyebrow = 'Model', title, description, href }) => (
   <a href={`#${href}`} className="model-card">
-    <div className="eyebrow">Model</div>
+    <div className="eyebrow">{eyebrow}</div>
     <h3>{title}</h3>
     <p>{description}</p>
     <div className="cta">Open →</div>
@@ -16,8 +16,8 @@ const HomePage = () => {
         <div className="kicker">Homeless policy toolkit</div>
         <h1 className="page-title">Helpful concepts and tools for thinking about homeless policy</h1>
         <p className="page-subtitle">
-          Start with the overview video, then explore interactive models that show how system design affects people,
-          budgets, and tradeoffs. Each model has a dedicated link you can share.
+          Start with the overview video, then explore interactive models and San Francisco data that show how system
+          design affects people, budgets, and tradeoffs. Each tool has a dedicated link you can share.
         </p>
       </section>
 
@@ -40,24 +40,33 @@ const HomePage = () => {
 
       <section className="panel">
         <div className="section-heading">
-          <h2>Explore the interactive models</h2>
-          <span className="helper">Click a card to open a model-only view</span>
+          <h2>Explore the interactive models &amp; data</h2>
+          <span className="helper">Click a card to open a dedicated view</span>
         </div>
         <div className="model-grid">
           <ModelCard
+            eyebrow="Calculator"
             title="Housing Cost calculator"
             description="Compare SF housing and shelter unit costs, adjust capital financing assumptions, and see how unit counts and budgets stack up against current HSH spending."
             href="/models/housing-cost"
           />
           <ModelCard
-            title="Permanent Supportive Housing model"
-            description="Simulate occupancy, budgets, and availability under different inflow, stay lengths, and growth rates."
+            eyebrow="Model"
+            title="Cumulative Cost of Housing"
+            description="Simulate permanent supportive housing occupancy, cumulative budgets, and availability under different inflow, stay lengths, and growth rates."
             href="/models/housing"
           />
           <ModelCard
+            eyebrow="Model"
             title="Public health allocation tradeoffs"
             description="See the breadth vs depth tradeoff while adjusting tax rates, revenue, and impact in a scarcity setting."
             href="/models/tradeoffs"
+          />
+          <ModelCard
+            eyebrow="SF HSH Data"
+            title="Provider List (FY 2026–27)"
+            description="Browse all 75 budgeted San Francisco HSH providers and 309 active agreements totaling $542.6M, searchable by organization or program."
+            href="/providers"
           />
         </div>
       </section>

@@ -3,6 +3,7 @@ import HousingSimulation from './components/HousingSimulation'
 import HousingCostCalculator from './components/HousingCostCalculator'
 import HomePage from './components/HomePage'
 import TradeoffsModel from './components/TradeoffsModel'
+import ProviderList from './components/ProviderList'
 import Navigation from './components/Navigation'
 
 const ROUTES = {
@@ -10,16 +11,52 @@ const ROUTES = {
   '/models/housing': 'housing',
   '/models/housing-cost': 'housing-cost',
   '/models/tradeoffs': 'tradeoffs',
+  '/providers': 'providers',
+}
+
+const THEME_STORAGE_KEY = 'hpc-theme'
+
+const readInitialTheme = () => {
+  let theme = 'dark'
+  try {
+    const hashQuery = (window.location.hash || '').split('?')[1] || ''
+    const urlTheme =
+      new URLSearchParams(window.location.search).get('theme') ||
+      new URLSearchParams(hashQuery).get('theme')
+    if (urlTheme === 'light' || urlTheme === 'dark') {
+      theme = urlTheme
+    } else {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY)
+      if (saved === 'light' || saved === 'dark') theme = saved
+    }
+  } catch {
+    // ignore storage errors
+  }
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-theme', theme)
+  }
+  return theme
 }
 
 const readHashPath = () => {
   const hash = window.location.hash || '#/'
-  const path = hash.replace('#', '') || '/'
+  const raw = hash.replace('#', '') || '/'
+  const path = raw.split('?')[0] || '/'
   return ROUTES[path] ? path : '/'
 }
 
 function App() {
   const [currentRoute, setCurrentRoute] = useState(readHashPath())
+  const [theme, setTheme] = useState(readInitialTheme)
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme)
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme])
 
   useEffect(() => {
     if (!window.location.hash) {
@@ -38,22 +75,33 @@ function App() {
     setCurrentRoute(path)
   }
 
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+  }
+
   const content = useMemo(() => {
     switch (currentRoute) {
       case '/models/housing':
-        return <HousingSimulation />
+        return <HousingSimulation theme={theme} />
       case '/models/housing-cost':
-        return <HousingCostCalculator />
+        return <HousingCostCalculator theme={theme} />
       case '/models/tradeoffs':
-        return <TradeoffsModel />
+        return <TradeoffsModel theme={theme} />
+      case '/providers':
+        return <ProviderList />
       default:
         return <HomePage />
     }
-  }, [currentRoute])
+  }, [currentRoute, theme])
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <Navigation currentRoute={currentRoute} onNavigate={navigate} />
+    <div className="app-shell">
+      <Navigation
+        currentRoute={currentRoute}
+        onNavigate={navigate}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
       {content}
     </div>
   )
