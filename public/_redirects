@@ -1,0 +1,2 @@
+# Hidden /game folder is served directly from dist/game/index.html (200 rewrite below does not shadow existing files)
+/*  /index.html  200
