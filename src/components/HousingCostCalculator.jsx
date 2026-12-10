@@ -33,7 +33,7 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 
 const SELECTOR_GROUPS = ['Program Totals', 'Permanent Housing Types', 'Shelter & Crisis Types']
 
-const HousingCostCalculator = ({ theme = 'dark' }) => {
+const HousingCostCalculator = ({ theme = 'light' }) => {
   const isLight = theme === 'light'
   const [selectedId, setSelectedId] = useState('all-housing')
   const [assumptions, setAssumptions] = useState(DEFAULT_ASSUMPTIONS)

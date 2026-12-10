@@ -13,7 +13,7 @@ const MODEL = {
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x))
 
-const TradeoffsModel = ({ theme = 'dark' }) => {
+const TradeoffsModel = ({ theme = 'light' }) => {
   const breadthInputRef = useRef(null)
   const taxInputRef = useRef(null)
   const breadthLabelRef = useRef(null)

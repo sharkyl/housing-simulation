@@ -14,10 +14,10 @@ const ROUTES = {
   '/providers': 'providers',
 }
 
-const THEME_STORAGE_KEY = 'hpc-theme'
+const THEME_STORAGE_KEY = 'hpc-theme-pref'
 
 const readInitialTheme = () => {
-  let theme = 'dark'
+  let theme = 'light'
   try {
     const hashQuery = (window.location.hash || '').split('?')[1] || ''
     const urlTheme =
@@ -51,11 +51,6 @@ function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme)
-    } catch {
-      // ignore storage errors
-    }
   }, [theme])
 
   useEffect(() => {
@@ -76,7 +71,15 @@ function App() {
   }
 
   const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark'
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, next)
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
   }
 
   const content = useMemo(() => {

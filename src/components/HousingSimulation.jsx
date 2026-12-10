@@ -78,7 +78,7 @@ const getOccupancyStyles = (rate, isLight) => {
   return { transition: 'all 0.3s' }
 }
 
-const HousingSimulation = ({ theme = 'dark' }) => {
+const HousingSimulation = ({ theme = 'light' }) => {
   const isLight = theme === 'light'
   const [housingCost, setHousingCost] = useState(40000)
   const [monthlyInflow, setMonthlyInflow] = useState(70)
