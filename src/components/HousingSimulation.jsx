@@ -26,8 +26,9 @@ import {
 } from 'lucide-react'
 
 const TARGET_OCCUPANCY = 0.93
-const INITIAL_UNITS = 11675 // SF HSH 2023 PSH baseline (HOC Data Officer Report)
-const INITIAL_OCCUPIED = INITIAL_UNITS * TARGET_OCCUPANCY
+const BASE_UNITS = 11675 // SF HSH 2023 PSH baseline (HOC Data Officer Report)
+const BASE_COST_PER_UNIT = 43500
+const BASE_ANNUAL_BUDGET = BASE_UNITS * BASE_COST_PER_UNIT // ~$507.9M/yr
 
 const HORIZON_OPTIONS = [5, 10, 20]
 
@@ -61,13 +62,26 @@ const SCENARIOS = [
   {
     id: 'build-out',
     label: 'Build Our Way Out',
-    tag: '+6.5%/yr supply growth',
+    tag: '+6.5%/yr budget growth',
     description: 'Trying to absorb inflow without changing stay length causes annual and cumulative budgets to skyrocket.',
     values: {
       housingCost: 43500,
       monthlyInflow: 250,
       stayLength: 10,
       annualGrowthRate: 6.5,
+      years: 10,
+    },
+  },
+  {
+    id: 'lower-cost',
+    label: 'Shallow Subsidy ($18k/yr)',
+    tag: '2.4× units · same budget',
+    description: 'Lowering per-unit subsidy cost funds far more units on the exact same $508M/yr budget, serving most inflow.',
+    values: {
+      housingCost: 18000,
+      monthlyInflow: 250,
+      stayLength: 10,
+      annualGrowthRate: 0,
       years: 10,
     },
   },
@@ -123,12 +137,17 @@ const runSimulation = ({ housingCost, monthlyInflow, stayLength, annualGrowthRat
   const monthlyTurnoverRate = 1 / (stayLength * 12)
   const monthlyGrowthFactor = Math.pow(1 + annualGrowthRate / 100, 1 / 12) - 1
 
-  let totalUnits = INITIAL_UNITS
-  let occupied = INITIAL_OCCUPIED
+  // Holding the starting annual budget fixed (~$508M/yr SF PSH baseline),
+  // lowering per-unit subsidy cost funds more units and serves more people.
+  const startingUnits = Math.max(100, Math.round(BASE_ANNUAL_BUDGET / housingCost))
+  const startingOccupied = startingUnits * TARGET_OCCUPANCY
 
-  // Counterfactual: units required to absorb 100% of inflow at the same stay length
-  let neededUnits = INITIAL_UNITS
-  let neededOccupied = INITIAL_OCCUPIED
+  let totalUnits = startingUnits
+  let occupied = startingOccupied
+
+  // Counterfactual: units required to absorb 100% of inflow at the same stay length & cost
+  let neededUnits = startingUnits
+  let neededOccupied = startingOccupied
 
   let cumulativeInflow = 0
   let cumulativeHoused = 0
@@ -215,18 +234,19 @@ const runSimulation = ({ housingCost, monthlyInflow, stayLength, annualGrowthRat
   }
 
   const finalPoint = annualSeries[annualSeries.length - 1]
-  const startBudget = INITIAL_UNITS * housingCost
+  const startBudget = startingUnits * housingCost
   const housedPct = cumulativeInflow > 0 ? (cumulativeHoused / cumulativeInflow) * 100 : 100
   const turnedAwayPct = Math.max(0, 100 - housedPct)
   const subsidyPerRecipient = housingCost * stayLength
   const annualChurnPct = Math.round((1 / stayLength) * 1000) / 10
   const annualInflow = monthlyInflow * 12
-  const year1Openings = Math.round(INITIAL_OCCUPIED / stayLength + INITIAL_UNITS * (annualGrowthRate / 100) * TARGET_OCCUPANCY)
+  const year1Openings = Math.round(startingOccupied / stayLength + startingUnits * (annualGrowthRate / 100) * TARGET_OCCUPANCY)
   const steadyStateUnitsNeeded = Math.round((annualInflow * stayLength) / TARGET_OCCUPANCY)
   const steadyStateAnnualBudget = steadyStateUnitsNeeded * housingCost
 
   return {
     annualSeries,
+    startingUnits,
     startBudget,
     endBudget: finalPoint.annualBudget,
     endNeededBudget: finalPoint.annualNeededBudget,
@@ -447,7 +467,7 @@ const HousingSimulation = ({ theme = 'light' }) => {
         <section className="panel hs-controls-panel">
           <div className="section-heading">
             <h2>Policy Levers</h2>
-            <span className="helper">Base inventory: {formatNumber(INITIAL_UNITS)} PSH units</span>
+            <span className="helper">Base budget: {formatCurrencyCompact(BASE_ANNUAL_BUDGET)}/yr (SF PSH)</span>
           </div>
 
           <div className="hs-slider-list">
@@ -515,7 +535,7 @@ const HousingSimulation = ({ theme = 'light' }) => {
                 </label>
                 <span className="hs-slider-val">
                   {formatCurrencyFull(housingCost)}/yr
-                  <span className="hs-slider-chip">{formatCurrencyCompact(sim.startBudget)}/yr base</span>
+                  <span className="hs-slider-chip">{formatNumber(sim.startingUnits)} units funded</span>
                 </span>
               </div>
               <input
@@ -535,11 +555,11 @@ const HousingSimulation = ({ theme = 'light' }) => {
               </div>
             </div>
 
-            {/* Slider 4: Annual Supply Growth */}
+            {/* Slider 4: Annual Budget Growth */}
             <div className="hs-slider-item">
               <div className="hs-slider-head">
                 <label htmlFor="hs-growth" className="hs-slider-label">
-                  <Building2 size={14} /> Annual supply growth rate
+                  <Building2 size={14} /> Annual budget growth rate
                 </label>
                 <span className="hs-slider-val">
                   {annualGrowthRate > 0 ? `+${annualGrowthRate}%` : `${annualGrowthRate}%`}/yr
