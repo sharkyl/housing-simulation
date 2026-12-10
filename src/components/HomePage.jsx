@@ -16,26 +16,9 @@ const HomePage = () => {
         <div className="kicker">Homeless policy toolkit</div>
         <h1 className="page-title">Helpful concepts and tools for thinking about homeless policy</h1>
         <p className="page-subtitle">
-          Start with the overview video, then explore interactive models and San Francisco data that show how system
-          design affects people, budgets, and tradeoffs. Each tool has a dedicated link you can share.
+          Explore interactive models and San Francisco data that show how system design affects people, budgets, and
+          tradeoffs, then watch the overview video below. Each tool has a dedicated link you can share.
         </p>
-      </section>
-
-      <section className="panel">
-        <div className="section-heading">
-          <h2>Watch the overview</h2>
-          <span className="helper">The video is the primary starting point.</span>
-        </div>
-        <div className="video-container">
-          <iframe
-            className="video"
-            src="https://www.youtube.com/embed/yachetMaSwE?si=tbtIUSTAjGVI5CIl"
-            title="YouTube video player"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            referrerPolicy="strict-origin-when-cross-origin"
-            allowFullScreen
-          ></iframe>
-        </div>
       </section>
 
       <section className="panel">
@@ -53,7 +36,7 @@ const HomePage = () => {
           <ModelCard
             eyebrow="Model"
             title="Cumulative Cost of Housing"
-            description="Simulate permanent supportive housing occupancy, cumulative budgets, and availability under different inflow, stay lengths, and growth rates."
+            description="See the cumulative cost and 'housing lottery' effect of permanent subsidies — how stay length and inflow determine who gets housed, who is left behind, and what it costs."
             href="/models/housing"
           />
           <ModelCard
@@ -68,6 +51,23 @@ const HomePage = () => {
             description="Browse all 75 budgeted San Francisco HSH providers and 309 active agreements totaling $542.6M, searchable by organization or program."
             href="/providers"
           />
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="section-heading">
+          <h2>Watch the overview</h2>
+          <span className="helper">Background presentation on inflow, outflow, and system capacity.</span>
+        </div>
+        <div className="video-container">
+          <iframe
+            className="video"
+            src="https://www.youtube.com/embed/yachetMaSwE?si=tbtIUSTAjGVI5CIl"
+            title="YouTube video player"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+          ></iframe>
         </div>
       </section>
     </div>
