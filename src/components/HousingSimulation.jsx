@@ -49,7 +49,7 @@ const SCENARIOS = [
     id: 'for-life',
     label: 'Effectively For Life',
     tag: '20-yr stay · lottery trap',
-    description: 'Near-permanent subsidies (~5% churn): a lucky few receive $870k+ each while over 80% of inflow is left out.',
+    description: 'Near-permanent subsidies (~5% churn): a small share of recipients receive $870k+ each while over 80% of inflow is left out.',
     values: {
       housingCost: 43500,
       monthlyInflow: 250,
@@ -218,7 +218,7 @@ const runSimulation = ({ housingCost, monthlyInflow, stayLength, annualGrowthRat
   const startBudget = INITIAL_UNITS * housingCost
   const housedPct = cumulativeInflow > 0 ? (cumulativeHoused / cumulativeInflow) * 100 : 100
   const turnedAwayPct = Math.max(0, 100 - housedPct)
-  const subsidyPerWinner = housingCost * stayLength
+  const subsidyPerRecipient = housingCost * stayLength
   const annualChurnPct = Math.round((1 / stayLength) * 1000) / 10
   const annualInflow = monthlyInflow * 12
   const year1Openings = Math.round(INITIAL_OCCUPIED / stayLength + INITIAL_UNITS * (annualGrowthRate / 100) * TARGET_OCCUPANCY)
@@ -240,7 +240,7 @@ const runSimulation = ({ housingCost, monthlyInflow, stayLength, annualGrowthRat
     cumulativeNeededSpend: Math.round(cumulativeNeededSpend),
     housedPct,
     turnedAwayPct,
-    subsidyPerWinner,
+    subsidyPerRecipient,
     annualChurnPct,
     annualInflow,
     year1Openings: Math.max(0, year1Openings),
@@ -294,8 +294,8 @@ const HousingSimulation = ({ theme = 'light' }) => {
   const handleReset = () => applyScenario(SCENARIOS[0])
 
   const oddsTone = getOddsTone(sim.housedPct)
-  const winnersOutOf100 = Math.round(sim.housedPct)
-  const leftOutOf100 = Math.max(0, 100 - winnersOutOf100)
+  const recipientsOutOf100 = Math.round(sim.housedPct)
+  const leftOutOf100 = Math.max(0, 100 - recipientsOutOf100)
   const fundingGapCumulative = Math.max(0, sim.cumulativeNeededSpend - sim.cumulativeSpend)
 
   // Chart palette adapted for light/dark themes
@@ -318,7 +318,7 @@ const HousingSimulation = ({ theme = 'light' }) => {
     if (sim.turnedAwayPct < 1) {
       return `At a ${stayLength}-year average stay (${sim.annualChurnPct}% annual churn), turnover keeps pace with ${formatNumber(sim.annualInflow)} newcomers/year — everyone who flows in can be housed within ${formatCurrencyCompact(sim.cumulativeSpend)} over ${years} years.`
     }
-    return `At a ${stayLength}-year average stay (${sim.annualChurnPct}% annual churn), each housed person locks up ${formatCurrencyCompact(sim.subsidyPerWinner)} in subsidies. Over ${years} years, the city spends ${formatCurrencyCompact(sim.cumulativeSpend)}, yet ${formatNumber(sim.cumulativeTurnedAway)} newcomers (${Math.round(sim.turnedAwayPct)}%) are turned away. Housing everyone permanently would require ${formatCurrencyCompact(sim.cumulativeNeededSpend)} (+${formatCurrencyCompact(fundingGapCumulative)}).`
+    return `At a ${stayLength}-year average stay (${sim.annualChurnPct}% annual churn), each recipient locks up ${formatCurrencyCompact(sim.subsidyPerRecipient)} in subsidies. Over ${years} years, the city spends ${formatCurrencyCompact(sim.cumulativeSpend)}, yet ${formatNumber(sim.cumulativeTurnedAway)} newcomers (${Math.round(sim.turnedAwayPct)}%) are turned away. Housing everyone permanently would require ${formatCurrencyCompact(sim.cumulativeNeededSpend)} (+${formatCurrencyCompact(fundingGapCumulative)}).`
   }, [sim, stayLength, years, fundingGapCumulative])
 
   return (
@@ -330,10 +330,9 @@ const HousingSimulation = ({ theme = 'light' }) => {
             <div className="kicker">Interactive policy model</div>
             <h1 className="page-title">Cumulative Cost of Permanent Housing Subsidies</h1>
             <p className="page-subtitle">
-              When housing subsidies are effectively permanent, a small share of people{' '}
-              <strong>&ldquo;win the lottery&rdquo;</strong> and receive hundreds of thousands of dollars in lifelong
-              support — while new inflow into homelessness is left to fend for themselves unless the budget grows
-              forever.
+              When housing subsidies are effectively permanent, a small share of <strong>recipients</strong> receive
+              hundreds of thousands of dollars in lifelong support — while new inflow into homelessness is left to fend
+              for themselves unless the budget grows forever.
             </p>
           </div>
           <div className="hs-horizon-wrap">
@@ -393,10 +392,10 @@ const HousingSimulation = ({ theme = 'light' }) => {
       <div className="hs-kpi-grid">
         <div className="panel hs-kpi-card">
           <div className="hs-kpi-top">
-            <span className="hs-kpi-label">Lifetime Subsidy per Winner</span>
+            <span className="hs-kpi-label">Lifetime Subsidy per Recipient</span>
             <DollarSign size={16} className="hs-kpi-icon" />
           </div>
-          <div className="hs-kpi-value">{formatCurrencyCompact(sim.subsidyPerWinner)}</div>
+          <div className="hs-kpi-value">{formatCurrencyCompact(sim.subsidyPerRecipient)}</div>
           <div className="hs-kpi-sub">
             {formatCurrencyFull(housingCost)}/yr × {stayLength} {stayLength === 1 ? 'year' : 'years'} avg. stay
           </div>
@@ -579,14 +578,14 @@ const HousingSimulation = ({ theme = 'light' }) => {
             shrinking the odds for everyone arriving next.
           </p>
 
-          <div className="hs-dot-grid" role="img" aria-label={`${winnersOutOf100} of 100 newcomers housed, ${leftOutOf100} left unhoused`}>
+          <div className="hs-dot-grid" role="img" aria-label={`${recipientsOutOf100} of 100 newcomers housed, ${leftOutOf100} left unhoused`}>
             {Array.from({ length: 100 }, (_, i) => {
-              const isWinner = i < winnersOutOf100
+              const isRecipient = i < recipientsOutOf100
               return (
                 <div
                   key={i}
-                  className={`hs-dot ${isWinner ? 'is-winner' : 'is-left-out'}`}
-                  title={isWinner ? 'Housed (wins subsidized unit)' : 'Left unhoused (no unit available)'}
+                  className={`hs-dot ${isRecipient ? 'is-winner' : 'is-left-out'}`}
+                  title={isRecipient ? 'Housed (subsidy recipient)' : 'Left unhoused (no unit available)'}
                 />
               )
             })}
@@ -596,9 +595,9 @@ const HousingSimulation = ({ theme = 'light' }) => {
             <div className="hs-lottery-stat">
               <span className="hs-legend-swatch is-winner" />
               <div>
-                <div className="hs-lottery-stat-num">{winnersOutOf100} of 100 win a unit</div>
+                <div className="hs-lottery-stat-num">{recipientsOutOf100} of 100 become recipients</div>
                 <div className="hs-lottery-stat-sub">
-                  Receive ~{formatCurrencyCompact(sim.subsidyPerWinner)} over {stayLength} yrs
+                  Receive ~{formatCurrencyCompact(sim.subsidyPerRecipient)} over {stayLength} yrs
                 </div>
               </div>
             </div>
