@@ -2,6 +2,7 @@ import React from 'react'
 
 const navItems = [
   { path: '/', label: 'Home' },
+  { path: '/models/housing-cost', label: 'Housing cost' },
   { path: '/models/housing', label: 'Housing model' },
   { path: '/models/tradeoffs', label: 'Public health tradeoffs' },
 ]

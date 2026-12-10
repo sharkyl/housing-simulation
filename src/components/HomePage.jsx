@@ -45,6 +45,11 @@ const HomePage = () => {
         </div>
         <div className="model-grid">
           <ModelCard
+            title="Housing Cost calculator"
+            description="Compare SF housing and shelter unit costs, adjust capital financing assumptions, and see how unit counts and budgets stack up against current HSH spending."
+            href="/models/housing-cost"
+          />
+          <ModelCard
             title="Permanent Supportive Housing model"
             description="Simulate occupancy, budgets, and availability under different inflow, stay lengths, and growth rates."
             href="/models/housing"
