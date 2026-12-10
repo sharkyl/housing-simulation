@@ -1,4 +1,28 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useMemo, useState } from 'react'
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceArea,
+  ReferenceDot,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import {
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  DollarSign,
+  Layers,
+  Percent,
+  RotateCcw,
+  Scale,
+  Sparkles,
+  Users,
+} from 'lucide-react'
 
 const MODEL = {
   laffer: { scale: 100, p: 1.0 },
@@ -9,346 +33,933 @@ const MODEL = {
   utility: {
     scale: 1.2,
   },
+  // Illustrative scale: 1 Laffer unit = $40k per 100 people in need ($1.0M peak = $100M per 10,000 people)
+  dollarsPerUnit: 40000,
 }
+
+const PEAK_TAX = 50
+const PEAK_REVENUE = 25 // 100 * 0.5 * (1 - 0.5)
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x))
 
+const lafferRevenue = (t01) => {
+  const t = clamp01(t01)
+  return MODEL.laffer.scale * (t * (1 - Math.pow(t, MODEL.laffer.p)))
+}
+
+const peopleServed = (breadth01) => {
+  const b = clamp01(breadth01)
+  return MODEL.Nmin + (MODEL.Nmax - MODEL.Nmin) * b
+}
+
+const overheadFactor = (breadth01) => {
+  const b = clamp01(breadth01)
+  return 1 + MODEL.overheadBroad * b + MODEL.overheadNarrow * (1 - b)
+}
+
+const helpPerPerson = (revenue, breadth01) => {
+  const N = peopleServed(breadth01)
+  const overhead = overheadFactor(breadth01)
+  const effectiveBudget = revenue / overhead
+  return effectiveBudget / N
+}
+
+const utilityPerPerson = (help) => {
+  if (help <= 0) return 0
+  return 1 - Math.exp(-help / MODEL.utility.scale)
+}
+
+const totalImpact = (revenue, breadth01) => {
+  const N = peopleServed(breadth01)
+  const h = helpPerPerson(revenue, breadth01)
+  return N * utilityPerPerson(h)
+}
+
+const MAX_THEORETICAL_IMPACT = totalImpact(PEAK_REVENUE, 1)
+
+const SCENARIOS = [
+  {
+    id: 'balanced',
+    label: 'Balanced Compromise',
+    tag: '35% tax · 57 of 100 served',
+    tax: 35,
+    breadth: 55,
+  },
+  {
+    id: 'deep-few',
+    label: 'Deep Care for a Few',
+    tag: '40% tax · 15 of 100 served',
+    tax: 40,
+    breadth: 10,
+  },
+  {
+    id: 'spread-thin',
+    label: 'Spread Thin for All',
+    tag: '35% tax · all 100 served',
+    tax: 35,
+    breadth: 100,
+  },
+  {
+    id: 'peak-broad',
+    label: 'Peak Revenue, Wide Reach',
+    tag: '50% tax · 76 of 100 served',
+    tax: 50,
+    breadth: 75,
+  },
+  {
+    id: 'over-taxed',
+    label: 'Over-Taxed Trap',
+    tag: '80% tax · past Laffer peak',
+    tax: 80,
+    breadth: 55,
+  },
+]
+
+const formatCurrency = (value) =>
+  new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  }).format(Math.round(value))
+
+const formatCompactDollars = (value) => {
+  const abs = Math.abs(value)
+  if (abs >= 1_000_000) return `$${(value / 1_000_000).toFixed(2)}M`
+  if (abs >= 1_000) return `$${Math.round(value / 1_000)}k`
+  return `$${Math.round(value)}`
+}
+
+const describeSupportTier = (depthPct, helpDollars) => {
+  if (helpDollars <= 0 || depthPct <= 0) {
+    return {
+      label: 'No Funding',
+      short: 'Zero budget available',
+      detail: 'At this tax rate, no revenue is raised to fund services.',
+      tone: 'bad',
+    }
+  }
+  if (depthPct >= 72) {
+    return {
+      label: 'Intensive Wraparound',
+      short: 'Deep housing + clinical care',
+      detail: 'Comprehensive permanent housing and intensive clinical/behavioral support for a small cohort.',
+      tone: 'good',
+    }
+  }
+  if (depthPct >= 42) {
+    return {
+      label: 'Substantial Support',
+      short: 'Housing or sustained treatment',
+      detail: 'Meaningful transitional housing, supportive subsidies, or sustained clinical treatment.',
+      tone: 'good',
+    }
+  }
+  if (depthPct >= 22) {
+    return {
+      label: 'Moderate Support',
+      short: 'Shelter & case management',
+      detail: 'Shelter beds, rapid rehousing stipends, and ongoing case management.',
+      tone: 'warn',
+    }
+  }
+  if (depthPct >= 10) {
+    return {
+      label: 'Light & Broad Touch',
+      short: 'Outreach & prevention aid',
+      detail: 'Street outreach, drop-in clinics, and light prevention assistance spread widely.',
+      tone: 'warn',
+    }
+  }
+  return {
+    label: 'Stretched Too Thin',
+    short: 'Diluted below threshold',
+    detail: 'Funding is spread so thinly that individual interventions struggle to stabilize anyone.',
+    tone: 'bad',
+  }
+}
+
+const describeTaxZone = (tax) => {
+  if (tax === 0 || tax === 100) {
+    return { label: 'Zero revenue', tone: 'bad' }
+  }
+  if (tax > PEAK_TAX) {
+    return { label: 'Past peak — shrinking', tone: 'bad' }
+  }
+  if (tax >= 46 && tax <= 54) {
+    return { label: 'Near peak capacity', tone: 'good' }
+  }
+  return { label: 'Rising revenue zone', tone: 'good' }
+}
+
 const TradeoffsModel = ({ theme = 'light' }) => {
-  const breadthInputRef = useRef(null)
-  const taxInputRef = useRef(null)
-  const breadthLabelRef = useRef(null)
-  const taxLabelRef = useRef(null)
-  const revOutRef = useRef(null)
-  const peopleOutRef = useRef(null)
-  const helpOutRef = useRef(null)
-  const impactOutRef = useRef(null)
-  const lafferCanvasRef = useRef(null)
-  const allocCanvasRef = useRef(null)
+  const isLight = theme === 'light'
+  const [tax, setTax] = useState(SCENARIOS[0].tax)
+  const [breadth, setBreadth] = useState(SCENARIOS[0].breadth)
+  const [activeScenario, setActiveScenario] = useState(SCENARIOS[0].id)
+  const [allocMetric, setAllocMetric] = useState('depth') // 'depth' | 'impact'
 
-  useEffect(() => {
-    const isLight = theme === 'light'
-    const palette = isLight
-      ? {
-          frame: '#cbd5e1',
-          grid: '#e2e8f0',
-          muted: '#5a6774',
-          ink: '#0f172a',
-          guide: '#94a3b8',
-          curve: '#0b5c7a',
-        }
-      : {
-          frame: '#202532',
-          grid: '#2a2f3a',
-          muted: '#aab3c2',
-          ink: '#e9eef7',
-          guide: '#aab3c2',
-          curve: '#e9eef7',
-        }
+  const tax01 = tax / 100
+  const breadth01 = breadth / 100
 
-    const breadthEl = breadthInputRef.current
-    const taxEl = taxInputRef.current
-    const breadthLabel = breadthLabelRef.current
-    const taxLabel = taxLabelRef.current
-    const revOut = revOutRef.current
-    const peopleOut = peopleOutRef.current
-    const helpOut = helpOutRef.current
-    const impactOut = impactOutRef.current
-    const lafferCanvas = lafferCanvasRef.current
-    const allocCanvas = allocCanvasRef.current
-    const lafferCtx = lafferCanvas.getContext('2d')
-    const allocCtx = allocCanvas.getContext('2d')
+  const metrics = useMemo(() => {
+    const rev = lafferRevenue(tax01)
+    const revDollars = rev * MODEL.dollarsPerUnit
+    const peakDollars = PEAK_REVENUE * MODEL.dollarsPerUnit
+    const pctOfPeak = (rev / PEAK_REVENUE) * 100
+    const served = Math.round(peopleServed(breadth01))
+    const unserved = 100 - served
+    const overheadPct = (overheadFactor(breadth01) - 1) * 100
+    const effectiveDollars = (rev / overheadFactor(breadth01)) * MODEL.dollarsPerUnit
+    const helpUnits = helpPerPerson(rev, breadth01)
+    const helpDollars = helpUnits * MODEL.dollarsPerUnit
+    const depth = utilityPerPerson(helpUnits)
+    const depthPct = Math.round(depth * 100)
+    const impact = totalImpact(rev, breadth01)
+    const impactPctOfMax = (impact / MAX_THEORETICAL_IMPACT) * 100
+    const mirrorTax = 100 - tax
 
-    const lafferRevenue = (t01) => {
-      const t = clamp01(t01)
-      const p = MODEL.laffer.p
-      return MODEL.laffer.scale * (t * (1 - Math.pow(t, p)))
+    return {
+      rev,
+      revDollars,
+      peakDollars,
+      pctOfPeak,
+      served,
+      unserved,
+      overheadPct,
+      effectiveDollars,
+      helpUnits,
+      helpDollars,
+      depth,
+      depthPct,
+      impact,
+      impactPctOfMax,
+      mirrorTax,
     }
+  }, [tax, tax01, breadth01])
 
-    const peopleServed = (breadth01) => {
-      const b = clamp01(breadth01)
-      return MODEL.Nmin + (MODEL.Nmax - MODEL.Nmin) * b
+  const taxZone = describeTaxZone(tax)
+  const supportTier = describeSupportTier(metrics.depthPct, metrics.helpDollars)
+
+  // Laffer curve series (0% to 100% in 2% steps)
+  const lafferData = useMemo(() => {
+    const rows = []
+    for (let t = 0; t <= 100; t += 2) {
+      const r = lafferRevenue(t / 100)
+      rows.push({
+        tax: t,
+        revenueDollars: Math.round(r * MODEL.dollarsPerUnit),
+        revenueUnits: Number(r.toFixed(2)),
+      })
     }
+    return rows
+  }, [])
 
-    const overheadFactor = (breadth01) => {
-      const b = clamp01(breadth01)
-      return 1 + MODEL.overheadBroad * b + MODEL.overheadNarrow * (1 - b)
+  // Allocation frontier series (5 to 100 people served)
+  const allocData = useMemo(() => {
+    const rows = []
+    const steps = 40
+    for (let i = 0; i <= steps; i += 1) {
+      const b = i / steps
+      const N = Math.round(peopleServed(b))
+      const hCurrent = helpPerPerson(metrics.rev, b)
+      const hPeak = helpPerPerson(PEAK_REVENUE, b)
+      rows.push({
+        people: N,
+        breadthPct: Math.round(b * 100),
+        helpDollars: Math.round(hCurrent * MODEL.dollarsPerUnit),
+        peakHelpDollars: Math.round(hPeak * MODEL.dollarsPerUnit),
+        impactScore: Number(totalImpact(metrics.rev, b).toFixed(2)),
+        peakImpactScore: Number(totalImpact(PEAK_REVENUE, b).toFixed(2)),
+        depthPct: Math.round(utilityPerPerson(hCurrent) * 100),
+      })
     }
+    return rows
+  }, [metrics.rev])
 
-    const helpPerPerson = (revenue, breadth01) => {
-      const N = peopleServed(breadth01)
-      const overhead = overheadFactor(breadth01)
-      const effectiveBudget = revenue / overhead
-      return effectiveBudget / N
+  const bannerTone = useMemo(() => {
+    if (tax === 0 || tax === 100 || tax > PEAK_TAX) return 'bad'
+    if (metrics.served <= 18 || metrics.depthPct < 15) return 'warn'
+    return 'good'
+  }, [tax, metrics.served, metrics.depthPct])
+
+  const insightSentence = useMemo(() => {
+    if (tax === 0) {
+      return 'At a 0% tax rate, the public budget is $0 — all 100 people in need go unserved regardless of how you design the program.'
     }
-
-    const utilityPerPerson = (help) => {
-      const s = MODEL.utility.scale
-      return 1 - Math.exp(-help / s)
+    if (tax === 100) {
+      return 'At a 100% tax rate, economic activity collapses and public revenue drops to $0 — proving that higher rates do not automatically buy more care.'
     }
-
-    const totalImpact = (revenue, breadth01) => {
-      const N = peopleServed(breadth01)
-      const h = helpPerPerson(revenue, breadth01)
-      return N * utilityPerPerson(h)
+    if (tax > PEAK_TAX) {
+      return `Past the Laffer peak: taxing at ${tax}% shrinks the budget to ${formatCompactDollars(metrics.revDollars)} (${Math.round(metrics.pctOfPeak)}% of peak). You could raise the exact same budget at a ${metrics.mirrorTax}% tax rate with far less economic drag — or reach ${formatCompactDollars(metrics.peakDollars)} at 50%.`
     }
-
-    const fitCanvas = (canvas, ctx, cssH = 330) => {
-      const dpr = Math.max(1, window.devicePixelRatio || 1)
-      const w = canvas.clientWidth || canvas.parentElement.clientWidth
-      canvas.style.height = `${cssH}px`
-      canvas.width = Math.floor(w * dpr)
-      canvas.height = Math.floor(cssH * dpr)
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    if (metrics.served <= 18) {
+      return `Concentrated strategy: ${formatCompactDollars(metrics.revDollars)} delivers ${formatCurrency(metrics.helpDollars)}/person (${supportTier.label.toLowerCase()}) to just ${metrics.served} of 100 people — leaving ${metrics.unserved} people completely unserved.`
     }
-
-    const clear = (ctx, w, h) => ctx.clearRect(0, 0, w, h)
-
-    const drawAxes = (ctx, plot, xLabel, yLabel) => {
-      const { x0, y0, w, h } = plot
-      ctx.strokeStyle = palette.frame
-      ctx.lineWidth = 1
-      ctx.strokeRect(x0, y0, w, h)
-
-      ctx.strokeStyle = palette.grid
-      ctx.beginPath()
-      const gridN = 5
-      for (let i = 1; i < gridN; i++) {
-        const gx = x0 + (w * i) / gridN
-        const gy = y0 + (h * i) / gridN
-        ctx.moveTo(gx, y0)
-        ctx.lineTo(gx, y0 + h)
-        ctx.moveTo(x0, gy)
-        ctx.lineTo(x0 + w, gy)
-      }
-      ctx.stroke()
-
-      ctx.fillStyle = palette.muted
-      ctx.font = '12px system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif'
-      ctx.textAlign = 'left'
-      ctx.fillText(xLabel, x0 + 8, y0 + h + 22)
-
-      ctx.save()
-      ctx.translate(x0 - 30, y0 + h / 2)
-      ctx.rotate(-Math.PI / 2)
-      ctx.textAlign = 'center'
-      ctx.fillText(yLabel, 0, 0)
-      ctx.restore()
+    if (metrics.served >= 85) {
+      return `Universal reach: spreading ${formatCompactDollars(metrics.revDollars)} across ${metrics.served} of 100 people leaves almost no one out, but lowers support to ${formatCurrency(metrics.helpDollars)}/person (${metrics.depthPct}% depth — ${supportTier.label.toLowerCase()}).`
     }
+    return `At a ${tax}% tax rate (${Math.round(metrics.pctOfPeak)}% of peak revenue), you fund ${metrics.served} of 100 people at ${formatCurrency(metrics.helpDollars)}/person (${supportTier.label}) while ${metrics.unserved} remain unserved.`
+  }, [tax, metrics, supportTier])
 
-    const drawLine = (ctx, points, stroke = palette.curve, width = 2) => {
-      if (!points.length) return
-      ctx.strokeStyle = stroke
-      ctx.lineWidth = width
-      ctx.beginPath()
-      ctx.moveTo(points[0].x, points[0].y)
-      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y)
-      ctx.stroke()
-    }
+  const applyScenario = (scenario) => {
+    setActiveScenario(scenario.id)
+    setTax(scenario.tax)
+    setBreadth(scenario.breadth)
+  }
 
-    const drawDot = (ctx, x, y, r = 5, fill = palette.ink) => {
-      ctx.fillStyle = fill
-      ctx.beginPath()
-      ctx.arc(x, y, r, 0, Math.PI * 2)
-      ctx.fill()
-    }
+  const handleTaxChange = (nextTax) => {
+    setActiveScenario('custom')
+    setTax(nextTax)
+  }
 
-    const drawVGuide = (ctx, x, plot) => {
-      ctx.strokeStyle = palette.guide
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(x, plot.y0)
-      ctx.lineTo(x, plot.y0 + plot.h)
-      ctx.stroke()
-    }
+  const handleBreadthChange = (nextBreadth) => {
+    setActiveScenario('custom')
+    setBreadth(nextBreadth)
+  }
 
-    const drawText = (ctx, x, y, text, color = palette.ink, align = 'left') => {
-      ctx.fillStyle = color
-      ctx.font = '12px system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif'
-      ctx.textAlign = align
-      ctx.fillText(text, x, y)
-    }
+  const chartColors = {
+    grid: isLight ? '#e2e8f0' : '#1f2431',
+    tick: isLight ? '#475569' : '#cbd5e1',
+    curve: isLight ? '#0b5c7a' : '#38bdf8',
+    curveFill: isLight ? 'rgba(11, 92, 122, 0.16)' : 'rgba(56, 189, 248, 0.18)',
+    impactCurve: isLight ? '#0d9488' : '#2dd4bf',
+    impactFill: isLight ? 'rgba(13, 148, 136, 0.16)' : 'rgba(45, 212, 191, 0.18)',
+    peakGhost: isLight ? '#94a3b8' : '#64748b',
+    dangerZone: isLight ? 'rgba(220, 38, 38, 0.08)' : 'rgba(248, 113, 113, 0.11)',
+    dangerStroke: isLight ? '#dc2626' : '#f87171',
+    dotActive: isLight ? '#ea580c' : '#fb923c',
+    dotMirror: isLight ? '#64748b' : '#94a3b8',
+    tooltipBg: isLight ? '#ffffff' : '#0f1118',
+    tooltipBorder: isLight ? '#cbd5e1' : '#2a3144',
+    tooltipText: isLight ? '#15202b' : '#e9eef7',
+  }
 
-    const render = () => {
-      const breadth = Number(breadthEl.value)
-      const tax = Number(taxEl.value)
-      const breadth01 = breadth / 100
-      const tax01 = tax / 100
+  // Color of the fill bar inside each served person tile
+  const tileDepthTone =
+    metrics.helpDollars <= 0
+      ? 'empty'
+      : metrics.depthPct >= 42
+      ? 'deep'
+      : metrics.depthPct >= 20
+      ? 'mid'
+      : 'thin'
 
-      fitCanvas(lafferCanvas, lafferCtx, 360)
-      fitCanvas(allocCanvas, allocCtx, 360)
-
-      breadthLabel.textContent =
-        breadth <= 10
-          ? 'Concentrated (few people)'
-          : breadth >= 90
-          ? 'Broad (many people)'
-          : `Mix (${breadth} / 100)`
-
-      taxLabel.textContent = `${tax}%`
-
-      const revenue = lafferRevenue(tax01)
-      const N = peopleServed(breadth01)
-      const h = helpPerPerson(revenue, breadth01)
-      const impact = totalImpact(revenue, breadth01)
-
-      revOut.textContent = `${revenue.toFixed(2)} units`
-      peopleOut.textContent = `${N.toFixed(0)} people (relative)`
-      helpOut.textContent = `${h.toFixed(3)} units/person`
-      impactOut.textContent = `${impact.toFixed(1)} impact units`
-
-      const W1 = lafferCanvas.clientWidth || lafferCanvas.parentElement.clientWidth
-      const H1 = lafferCanvas.clientHeight || 360
-      const plot1 = { x0: 46, y0: 16, w: W1 - 66, h: H1 - 54 }
-
-      clear(lafferCtx, W1, H1)
-      drawAxes(lafferCtx, plot1, 'Tax rate → (0% to 100%)', 'Tax revenue ↑ (0 to 25 units)')
-
-      const steps = 220
-      const Rs = new Array(steps + 1)
-      let maxR = 0
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps
-        const r = lafferRevenue(t)
-        Rs[i] = r
-        if (r > maxR) maxR = r
-      }
-
-      const pts1 = []
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps
-        const r = Rs[i]
-        const x = plot1.x0 + t * plot1.w
-        const y = plot1.y0 + plot1.h - (r / (maxR || 1)) * plot1.h
-        pts1.push({ x, y })
-      }
-      drawLine(lafferCtx, pts1, palette.curve, 2)
-
-      const xTax = plot1.x0 + tax01 * plot1.w
-      const yTax = plot1.y0 + plot1.h - (revenue / (maxR || 1)) * plot1.h
-      drawVGuide(lafferCtx, xTax, plot1)
-      drawDot(lafferCtx, xTax, yTax, 5, palette.ink)
-      drawText(lafferCtx, xTax + 8, yTax - 8, `(${tax}%, ${revenue.toFixed(2)})`, palette.ink, 'left')
-
-      let peakI = 0
-      for (let i = 1; i < Rs.length; i++) if (Rs[i] > Rs[peakI]) peakI = i
-      const peakT = peakI / steps
-      const peakR = Rs[peakI]
-      const xPeak = plot1.x0 + peakT * plot1.w
-      const yPeak = plot1.y0 + plot1.h - (peakR / (maxR || 1)) * plot1.h
-      drawDot(lafferCtx, xPeak, yPeak, 4, palette.muted)
-      drawText(lafferCtx, xPeak, plot1.y0 + 12, 'Peak revenue', palette.muted, 'center')
-
-      const W2 = allocCanvas.clientWidth || allocCanvas.parentElement.clientWidth
-      const H2 = allocCanvas.clientHeight || 360
-      const plot2 = { x0: 46, y0: 16, w: W2 - 66, h: H2 - 54 }
-
-      clear(allocCtx, W2, H2)
-      drawAxes(allocCtx, plot2, 'Number of people helped → (0% to 100%)', 'Average help/person ↑ (tax units)')
-
-      const steps2 = 240
-      let maxH = 0
-      const Hs = new Array(steps2 + 1)
-      for (let i = 0; i <= steps2; i++) {
-        const b = i / steps2
-        const hh = helpPerPerson(revenue, b)
-        Hs[i] = hh
-        if (hh > maxH) maxH = hh
-      }
-
-      const pts2 = []
-      for (let i = 0; i <= steps2; i++) {
-        const b = i / steps2
-        const hh = Hs[i]
-        const x = plot2.x0 + b * plot2.w
-        const y = plot2.y0 + plot2.h - (hh / (maxH || 1)) * plot2.h
-        pts2.push({ x, y })
-      }
-      drawLine(allocCtx, pts2, palette.curve, 2)
-
-      const xB = plot2.x0 + breadth01 * plot2.w
-      const yB = plot2.y0 + plot2.h - (h / (maxH || 1)) * plot2.h
-      drawVGuide(allocCtx, xB, plot2)
-      drawDot(allocCtx, xB, yB, 5, palette.ink)
-      drawText(allocCtx, xB + 8, yB - 8, `(${breadth}%, ${h.toFixed(3)})`, palette.ink, 'left')
-    }
-
-    breadthEl.addEventListener('input', render)
-    taxEl.addEventListener('input', render)
-    window.addEventListener('resize', render)
-    render()
-
-    return () => {
-      breadthEl.removeEventListener('input', render)
-      taxEl.removeEventListener('input', render)
-      window.removeEventListener('resize', render)
-    }
-  }, [theme])
+  const breadthLabelText =
+    breadth <= 12
+      ? 'Concentrated (deep care, few people)'
+      : breadth >= 88
+      ? 'Broad (universal reach, thin support)'
+      : `Balanced mix (${metrics.served} of 100 served)`
 
   return (
-    <div className="tradeoffs-wrap page-shell">
-      <div className="tradeoffs-header">
-        <div className="kicker">Concept model</div>
-        <h1 className="page-title">Public Health Allocation Tradeoffs</h1>
-        <p className="page-subtitle">
-          Adjust service breadth and tax rates to explore revenue, depth of help, and the optional impact score. Use this as a conversation aid, not a forecast.
-        </p>
-        <p className="tradeoffs-note">
-        This is a conceptual toy model. It shows tradeoffs under scarcity: Tax rate → revenue (via a hump-shaped Laffer curve), and number of people helped → help-per-person (more people served means less help per person, under a fixed budget). The “impact score” is an optional nonlinear utility measure (diminishing returns on help depth) so you can summarize breadth + depth into a single number without claiming an “objective” optimum.
-        </p>
-      </div>
-
-      <div className="tradeoffs-card">
-        <div className="controls-grid">
-          <div className="control-row">
-            <label>
-              <span>Resource Allocation</span>
-              <span className="value" ref={breadthLabelRef}></span>
-            </label>
-            <input id="breadth" ref={breadthInputRef} type="range" min="0" max="100" defaultValue="55" />
+    <div className="page-shell to-shell">
+      {/* Hero Header + Scenario Presets */}
+      <section className="panel hs-hero">
+        <div className="hs-hero-top">
+          <div>
+            <div className="kicker">Conceptual policy model · Scarcity &amp; tradeoffs</div>
+            <h1 className="page-title">Public Health Allocation Tradeoffs</h1>
+            <p className="page-subtitle">
+              Every public health system faces two coupled limits: <strong>how much revenue taxes can raise</strong>{' '}
+              before shrinking the tax base, and <strong>how thinly that budget can be stretched</strong> across people
+              in need. Move both levers below to feel the tension between <em>depth of care</em> and{' '}
+              <em>breadth of reach</em>.
+            </p>
           </div>
-
-          <div className="control-row">
-            <label>
-              <span>Tax rate</span>
-              <span className="value" ref={taxLabelRef}></span>
-            </label>
-            <input id="tax" ref={taxInputRef} type="range" min="0" max="100" defaultValue="35" />
+          <div className="to-scale-note">
+            <span className="hc-micro-label" style={{ marginBottom: 4 }}>
+              Illustrative scale
+            </span>
+            <div className="to-scale-pill">
+              <div>
+                <strong>$1.0M peak budget</strong> across <strong>100 people in need</strong>
+              </div>
+              <span>Same ratios as $100M across 10,000 residents</span>
+            </div>
           </div>
+        </div>
 
-          <div className="divider"></div>
+        {/* Scenario Presets */}
+        <div className="hs-scenarios-block">
+          <div className="hs-scenarios-header">
+            <span className="hc-micro-label" style={{ marginBottom: 0 }}>
+              <Sparkles size={12} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 5 }} />
+              Explore policy scenarios
+            </span>
+            <button
+              type="button"
+              className="hc-ghost-btn"
+              onClick={() => applyScenario(SCENARIOS[0])}
+            >
+              <RotateCcw size={13} />
+              Reset to default
+            </button>
+          </div>
+          <div className="hs-scenario-grid">
+            {SCENARIOS.map((sc) => (
+              <button
+                key={sc.id}
+                type="button"
+                className={`hs-scenario-card ${activeScenario === sc.id ? 'active' : ''}`}
+                onClick={() => applyScenario(sc)}
+              >
+                <div className="hs-scenario-title">{sc.label}</div>
+                <div className="hs-scenario-tag">{sc.tag}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
 
-          <div className="tradeoffs-stats">
-            <div className="stat-pill">
-              <div className="k">Estimated tax revenue (Laffer)</div>
-              <div className="v" ref={revOutRef}></div>
-            </div>
-            <div className="stat-pill">
-              <div className="k">Estimated people served (relative units)</div>
-              <div className="v" ref={peopleOutRef}></div>
-            </div>
-            <div className="stat-pill">
-              <div className="k">Average help per person</div>
-              <div className="v" ref={helpOutRef}></div>
-            </div>
-            <div className="stat-pill">
-              <div className="k">Total “impact” score (optional utility)</div>
-              <div className="v" ref={impactOutRef}></div>
-            </div>
+      {/* Live Takeaway Banner */}
+      <section className={`panel hs-insight-banner tone-${bannerTone}`}>
+        <div className="hs-insight-icon">
+          {bannerTone === 'good' ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />}
+        </div>
+        <div className="hs-insight-text">{insightSentence}</div>
+      </section>
+
+      {/* 4 Headline KPI Cards */}
+      <div className="hs-kpi-grid">
+        <div className={`panel hs-kpi-card tone-${taxZone.tone}`}>
+          <div className="hs-kpi-top">
+            <span className="hs-kpi-label">Public Budget (Laffer)</span>
+            <DollarSign size={16} className="hs-kpi-icon" />
+          </div>
+          <div className={`hs-kpi-value tone-${taxZone.tone === 'bad' ? 'bad' : ''}`}>
+            {formatCompactDollars(metrics.revDollars)}
+          </div>
+          <div className="hs-kpi-sub">
+            {Math.round(metrics.pctOfPeak)}% of $1.00M peak · {taxZone.label}
+          </div>
+        </div>
+
+        <div className="panel hs-kpi-card">
+          <div className="hs-kpi-top">
+            <span className="hs-kpi-label">People Served</span>
+            <Users size={16} className="hs-kpi-icon" />
+          </div>
+          <div className="hs-kpi-value">{metrics.served} / 100</div>
+          <div className="hs-kpi-sub">
+            {metrics.unserved > 0
+              ? `${metrics.unserved} people left unserved (${metrics.overheadPct.toFixed(1)}% admin overhead)`
+              : `Everyone reached (${metrics.overheadPct.toFixed(1)}% admin overhead)`}
+          </div>
+        </div>
+
+        <div className={`panel hs-kpi-card tone-${supportTier.tone}`}>
+          <div className="hs-kpi-top">
+            <span className="hs-kpi-label">Support per Person</span>
+            <Layers size={16} className="hs-kpi-icon" />
+          </div>
+          <div className={`hs-kpi-value tone-${supportTier.tone}`}>
+            {formatCompactDollars(metrics.helpDollars)}
+          </div>
+          <div className="hs-kpi-sub">
+            {supportTier.label} · {metrics.depthPct}% support depth
+          </div>
+        </div>
+
+        <div className="panel hs-kpi-card">
+          <div className="hs-kpi-top">
+            <span className="hs-kpi-label">Total Impact Score</span>
+            <Activity size={16} className="hs-kpi-icon" />
+          </div>
+          <div className="hs-kpi-value">{metrics.impact.toFixed(1)}</div>
+          <div className="hs-kpi-sub">
+            {Math.round(metrics.impactPctOfMax)}% of max utility · diminishing returns curve
           </div>
         </div>
       </div>
 
-      <div className="tradeoffs-row">
-        <div className="tradeoffs-card">
-          <div className="tradeoffs-label">Laffer curve: Tax rate (x) vs Tax revenue (y)</div>
-          <canvas id="laffer" ref={lafferCanvasRef}></canvas>
-        </div>
+      {/* Controls + 100-Person Living Allocation Grid */}
+      <div className="hs-main-grid">
+        {/* Left: Policy Levers + Individual Support Depth Gauge */}
+        <section className="panel hs-controls-panel">
+          <div className="section-heading">
+            <h2>Policy Levers</h2>
+            <span className="helper">Drag either slider to see both effects live</span>
+          </div>
 
-        <div className="tradeoffs-card">
-          <div className="tradeoffs-label">Allocation: Number of people helped (x) vs Average help per person (y)</div>
-          <canvas id="alloc" ref={allocCanvasRef}></canvas>
-        </div>
+          <div className="hs-slider-list">
+            {/* Lever 1: Tax Rate */}
+            <div className={`hs-slider-item ${tax > PEAK_TAX ? 'to-slider-warn' : ''}`}>
+              <div className="hs-slider-head">
+                <label htmlFor="to-tax" className="hs-slider-label">
+                  <Percent size={14} /> Tax Rate (Revenue Engine)
+                </label>
+                <span className="hs-slider-val">
+                  {tax}%
+                  <span className={`hs-slider-chip ${tax > PEAK_TAX ? 'to-chip-bad' : ''}`}>
+                    {taxZone.label}
+                  </span>
+                </span>
+              </div>
+              <input
+                id="to-tax"
+                type="range"
+                className="hc-range hc-range-primary"
+                min={0}
+                max={100}
+                step={1}
+                value={tax}
+                onChange={(e) => handleTaxChange(Number(e.target.value))}
+              />
+              <div className="hc-range-scale">
+                <span>0% ($0)</span>
+                <span>50% (Peak $1.0M)</span>
+                <span>100% ($0)</span>
+              </div>
+              <p className="to-slider-hint">
+                {tax <= PEAK_TAX
+                  ? `Raising taxes toward 50% grows the budget, though each extra point yields less revenue than the last.`
+                  : `You are ${tax - PEAK_TAX} points past the revenue peak — higher rates shrink the tax base and reduce available aid.`}
+              </p>
+            </div>
+
+            {/* Lever 2: Resource Allocation (Breadth vs Depth) */}
+            <div className="hs-slider-item">
+              <div className="hs-slider-head">
+                <label htmlFor="to-breadth" className="hs-slider-label">
+                  <Scale size={14} /> Service Breadth vs. Depth
+                </label>
+                <span className="hs-slider-val">
+                  {metrics.served} people
+                  <span className="hs-slider-chip">{breadthLabelText.split(' ')[0]}</span>
+                </span>
+              </div>
+              <input
+                id="to-breadth"
+                type="range"
+                className="hc-range"
+                min={0}
+                max={100}
+                step={1}
+                value={breadth}
+                onChange={(e) => handleBreadthChange(Number(e.target.value))}
+              />
+              <div className="hc-range-scale">
+                <span>5 people (deepest)</span>
+                <span>53 people (mix)</span>
+                <span>100 people (everyone)</span>
+              </div>
+              <p className="to-slider-hint">{breadthLabelText}.</p>
+            </div>
+          </div>
+
+          {/* Individual Support Depth Meter */}
+          <div className="to-depth-card">
+            <div className="to-depth-top">
+              <div>
+                <div className="hc-micro-label" style={{ marginBottom: 2 }}>
+                  What each served person actually receives
+                </div>
+                <div className="to-depth-title">
+                  {supportTier.label}{' '}
+                  <span className="to-depth-amount">({formatCurrency(metrics.helpDollars)} / person)</span>
+                </div>
+              </div>
+              <span className={`to-tier-badge tone-${supportTier.tone}`}>{metrics.depthPct}% depth</span>
+            </div>
+
+            <div className="to-depth-bar-track" aria-hidden="true">
+              <div
+                className={`to-depth-bar-fill tone-${tileDepthTone}`}
+                style={{ width: `${Math.min(100, metrics.depthPct)}%` }}
+              />
+            </div>
+            <div className="to-depth-markers">
+              <span>Outreach</span>
+              <span>Shelter / Case Mgmt</span>
+              <span>Housing / Treatment</span>
+              <span>Full Wraparound</span>
+            </div>
+            <p className="to-depth-desc">{supportTier.detail}</p>
+          </div>
+        </section>
+
+        {/* Right: 100 People in Need Living Grid */}
+        <section className="panel hs-lottery-panel">
+          <div className="section-heading">
+            <h2>100 People in Need</h2>
+            <span className="helper">Fill height = depth of help per person</span>
+          </div>
+          <p className="hs-lottery-desc">
+            Each square is <strong>1 person in need</strong>. Colored fill shows how deep their support is; empty
+            squares receive no program slot. Watch tiles fill deeply on the left, thin out on the right, or drain when
+            taxes pass 50%.
+          </p>
+
+          <div
+            className="to-people-grid"
+            role="img"
+            aria-label={`${metrics.served} of 100 people served at ${metrics.depthPct}% support depth (${formatCurrency(metrics.helpDollars)} per person); ${metrics.unserved} unserved`}
+          >
+            {Array.from({ length: 100 }, (_, i) => {
+              const isServed = i < metrics.served && metrics.helpDollars > 0
+              const fillHeight = isServed ? Math.max(10, Math.min(100, metrics.depthPct)) : 0
+              return (
+                <div
+                  key={i}
+                  className={`to-person-tile ${isServed ? `is-served tone-${tileDepthTone}` : 'is-unserved'}`}
+                  title={
+                    isServed
+                      ? `Served: ${formatCurrency(metrics.helpDollars)} (${metrics.depthPct}% support depth)`
+                      : 'Unserved: no program slot under current breadth'
+                  }
+                >
+                  {isServed && (
+                    <div
+                      className={`to-person-fill tone-${tileDepthTone}`}
+                      style={{ height: `${fillHeight}%` }}
+                    />
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          <div className="hs-lottery-legend">
+            <div className="hs-lottery-stat">
+              <span className={`to-legend-swatch tone-${tileDepthTone}`} />
+              <div>
+                <div className="hs-lottery-stat-num">{metrics.served} of 100 served</div>
+                <div className="hs-lottery-stat-sub">
+                  {formatCurrency(metrics.helpDollars)}/person · {supportTier.short}
+                </div>
+              </div>
+            </div>
+            <div className="hs-lottery-stat">
+              <span className="to-legend-swatch is-unserved" />
+              <div>
+                <div className="hs-lottery-stat-num">{metrics.unserved} of 100 unserved</div>
+                <div className="hs-lottery-stat-sub">
+                  {metrics.unserved > 0 ? 'Outside current eligibility' : 'Full population reached'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="hs-mini-facts">
+            <div className="stat-pill">
+              <span className="k">Effective aid budget (after overhead)</span>
+              <span className="v">{formatCompactDollars(metrics.effectiveDollars)}</span>
+            </div>
+            <div className="stat-pill">
+              <span className="k">Laffer revenue units (model scale)</span>
+              <span className="v">{metrics.rev.toFixed(2)} / 25.00</span>
+            </div>
+          </div>
+        </section>
       </div>
+
+      {/* Interactive Recharts Graphs */}
+      <div className="hs-charts-grid">
+        {/* Chart 1: Laffer Curve */}
+        <section className="panel hs-chart-panel">
+          <div className="section-heading">
+            <div>
+              <h2>1. The Revenue Ceiling (Laffer Curve)</h2>
+              <p className="hs-chart-sub">
+                Tax rate vs. public budget — shaded red zone marks diminishing, self-defeating tax rates (&gt;50%)
+              </p>
+            </div>
+          </div>
+          <div className="hs-chart-box">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={lafferData} margin={{ top: 18, right: 18, left: 6, bottom: 8 }}>
+                <defs>
+                  <linearGradient id="toLafferFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={chartColors.curve} stopOpacity={0.28} />
+                    <stop offset="95%" stopColor={chartColors.curve} stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
+                <ReferenceArea
+                  x1={50}
+                  x2={100}
+                  fill={chartColors.dangerZone}
+                  ifOverflow="extendDomain"
+                />
+                <XAxis
+                  dataKey="tax"
+                  type="number"
+                  domain={[0, 100]}
+                  ticks={[0, 25, 50, 75, 100]}
+                  tickFormatter={(v) => `${v}%`}
+                  tick={{ fill: chartColors.tick, fontSize: 12 }}
+                  axisLine={{ stroke: chartColors.grid }}
+                />
+                <YAxis
+                  domain={[0, 1050000]}
+                  ticks={[0, 250000, 500000, 750000, 1000000]}
+                  tickFormatter={(v) => formatCompactDollars(v)}
+                  tick={{ fill: chartColors.tick, fontSize: 12 }}
+                  axisLine={{ stroke: chartColors.grid }}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: chartColors.tooltipBg,
+                    border: `1px solid ${chartColors.tooltipBorder}`,
+                    borderRadius: 10,
+                    color: chartColors.tooltipText,
+                    fontSize: 13,
+                  }}
+                  labelFormatter={(v) => `Tax rate: ${v}%`}
+                  formatter={(value) => [formatCurrency(value), 'Public budget']}
+                />
+                <ReferenceLine
+                  x={50}
+                  stroke={chartColors.peakGhost}
+                  strokeDasharray="4 4"
+                  label={{
+                    value: 'Peak (50%)',
+                    position: 'insideTopRight',
+                    fill: chartColors.tick,
+                    fontSize: 11,
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="revenueDollars"
+                  stroke={chartColors.curve}
+                  fill="url(#toLafferFill)"
+                  strokeWidth={2.5}
+                  isAnimationActive={false}
+                />
+                {tax > PEAK_TAX && tax < 100 && (
+                  <ReferenceLine
+                    y={Math.round(metrics.revDollars)}
+                    stroke={chartColors.dangerStroke}
+                    strokeDasharray="3 3"
+                    strokeOpacity={0.65}
+                  />
+                )}
+                {tax > PEAK_TAX && tax < 100 && (
+                  <ReferenceDot
+                    x={metrics.mirrorTax}
+                    y={Math.round(metrics.revDollars)}
+                    r={5}
+                    fill={chartColors.dotMirror}
+                    stroke={chartColors.tooltipBg}
+                    strokeWidth={2}
+                  />
+                )}
+                <ReferenceDot
+                  x={tax}
+                  y={Math.round(metrics.revDollars)}
+                  r={7}
+                  fill={tax > PEAK_TAX ? chartColors.dangerStroke : chartColors.dotActive}
+                  stroke={chartColors.tooltipBg}
+                  strokeWidth={2.5}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="to-chart-footnote">
+            {tax > PEAK_TAX && tax < 100 ? (
+              <span>
+                The gray dot at <strong>{metrics.mirrorTax}%</strong> raises the exact same{' '}
+                <strong>{formatCompactDollars(metrics.revDollars)}</strong> budget with a much lower tax rate.
+              </span>
+            ) : (
+              <span>
+                Current selection: <strong>{tax}% tax</strong> raises{' '}
+                <strong>{formatCompactDollars(metrics.revDollars)}</strong> ({Math.round(metrics.pctOfPeak)}% of the
+                $1.0M peak).
+              </span>
+            )}
+          </div>
+        </section>
+
+        {/* Chart 2: Allocation Frontier (Depth vs Breadth OR Total Impact) */}
+        <section className="panel hs-chart-panel">
+          <div className="section-heading hs-chart-head-wrap">
+            <div>
+              <h2>
+                2.{' '}
+                {allocMetric === 'depth'
+                  ? 'The Breadth vs. Depth Frontier'
+                  : 'Total Impact Score (Diminishing Returns)'}
+              </h2>
+              <p className="hs-chart-sub">
+                {allocMetric === 'depth'
+                  ? 'Serving more people splits the budget thinner; dashed line shows peak-revenue ceiling (50% tax)'
+                  : 'Summarizing breadth + depth with diminishing returns per extra dollar (optional utility lens)'}
+              </p>
+            </div>
+            <div className="hs-segmented hs-segmented-sm" role="group" aria-label="Allocation chart metric">
+              <button
+                type="button"
+                className={`hs-seg-btn ${allocMetric === 'depth' ? 'active' : ''}`}
+                onClick={() => setAllocMetric('depth')}
+              >
+                Help / Person
+              </button>
+              <button
+                type="button"
+                className={`hs-seg-btn ${allocMetric === 'impact' ? 'active' : ''}`}
+                onClick={() => setAllocMetric('impact')}
+              >
+                Impact Score
+              </button>
+            </div>
+          </div>
+          <div className="hs-chart-box">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={allocData} margin={{ top: 18, right: 18, left: 6, bottom: 8 }}>
+                <defs>
+                  <linearGradient id="toAllocFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop
+                      offset="5%"
+                      stopColor={allocMetric === 'depth' ? chartColors.curve : chartColors.impactCurve}
+                      stopOpacity={0.28}
+                    />
+                    <stop
+                      offset="95%"
+                      stopColor={allocMetric === 'depth' ? chartColors.curve : chartColors.impactCurve}
+                      stopOpacity={0.02}
+                    />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
+                <XAxis
+                  dataKey="people"
+                  type="number"
+                  domain={[5, 100]}
+                  ticks={[5, 25, 50, 75, 100]}
+                  tickFormatter={(v) => `${v}`}
+                  tick={{ fill: chartColors.tick, fontSize: 12 }}
+                  axisLine={{ stroke: chartColors.grid }}
+                />
+                <YAxis
+                  domain={allocMetric === 'depth' ? [0, 205000] : [0, 20]}
+                  ticks={allocMetric === 'depth' ? [0, 50000, 100000, 150000, 200000] : [0, 5, 10, 15, 20]}
+                  tickFormatter={(v) =>
+                    allocMetric === 'depth' ? formatCompactDollars(v) : `${v}`
+                  }
+                  tick={{ fill: chartColors.tick, fontSize: 12 }}
+                  axisLine={{ stroke: chartColors.grid }}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: chartColors.tooltipBg,
+                    border: `1px solid ${chartColors.tooltipBorder}`,
+                    borderRadius: 10,
+                    color: chartColors.tooltipText,
+                    fontSize: 13,
+                  }}
+                  labelFormatter={(v) => `${v} of 100 people served`}
+                  formatter={(value, name) =>
+                    allocMetric === 'depth'
+                      ? [formatCurrency(value), name]
+                      : [`${Number(value).toFixed(1)} impact units`, name]
+                  }
+                />
+                {tax !== PEAK_TAX && (
+                  <Area
+                    type="monotone"
+                    dataKey={allocMetric === 'depth' ? 'peakHelpDollars' : 'peakImpactScore'}
+                    name={
+                      allocMetric === 'depth'
+                        ? 'At peak revenue (50% tax)'
+                        : 'Impact at peak revenue'
+                    }
+                    stroke={chartColors.peakGhost}
+                    fill="none"
+                    strokeWidth={1.75}
+                    strokeDasharray="5 4"
+                    isAnimationActive={false}
+                  />
+                )}
+                <Area
+                  type="monotone"
+                  dataKey={allocMetric === 'depth' ? 'helpDollars' : 'impactScore'}
+                  name={allocMetric === 'depth' ? 'Support per person' : 'Total impact score'}
+                  stroke={allocMetric === 'depth' ? chartColors.curve : chartColors.impactCurve}
+                  fill="url(#toAllocFill)"
+                  strokeWidth={2.5}
+                  isAnimationActive={false}
+                />
+                <ReferenceLine
+                  x={metrics.served}
+                  stroke={chartColors.dotActive}
+                  strokeDasharray="3 3"
+                  strokeOpacity={0.6}
+                />
+                <ReferenceDot
+                  x={metrics.served}
+                  y={
+                    allocMetric === 'depth'
+                      ? Math.round(metrics.helpDollars)
+                      : Number(metrics.impact.toFixed(2))
+                  }
+                  r={7}
+                  fill={chartColors.dotActive}
+                  stroke={chartColors.tooltipBg}
+                  strokeWidth={2.5}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="to-chart-footnote">
+            {allocMetric === 'depth' ? (
+              <span>
+                Serving <strong>{metrics.served} people</strong> yields{' '}
+                <strong>{formatCurrency(metrics.helpDollars)}/person</strong>. Cutting breadth in half roughly doubles
+                help per person — at the cost of turning away more neighbors.
+              </span>
+            ) : (
+              <span>
+                Because each extra dollar per person has diminishing marginal utility, broad coverage scores higher on
+                aggregate impact — even when individual support is modest.
+              </span>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* Key Takeaways & Conceptual Notes */}
+      <section className="panel hs-notes-panel">
+        <div className="section-heading">
+          <h2>Key Takeaways &amp; How to Use This Model</h2>
+          <span className="helper">Conversation aid · Conceptual toy model, not an empirical forecast</span>
+        </div>
+        <div className="hs-prompts-grid">
+          <div className="hs-prompt-card">
+            <h3>1. Every Public Budget Has a Ceiling</h3>
+            <p>
+              The hump-shaped Laffer curve illustrates scarcity: raising tax rates increases funding up to a point,
+              after which economic contraction or capital flight shrinks the tax base. Past the peak, higher rates
+              actually leave <em>less</em> money for public health.
+            </p>
+          </div>
+          <div className="hs-prompt-card">
+            <h3>2. The Breadth vs. Depth Dilemma</h3>
+            <p>
+              Under any fixed budget, serving more people mathematically lowers average help per person. Policymakers
+              must explicitly choose between intensive wraparound care for a few versus lighter, broader support for
+              many.
+            </p>
+          </div>
+          <div className="hs-prompt-card">
+            <h3>3. Why &ldquo;Impact&rdquo; Is a Value Judgment</h3>
+            <p>
+              The optional impact score applies a diminishing-returns utility curve (<code>1 − e^(−h/1.2)</code>) to
+              summarize breadth and depth into one number. In real life, deciding whether deep stabilization for 15
+              people outweighs light aid for 100 is a moral and civic choice, not a math formula.
+            </p>
+          </div>
+          <div className="hs-prompt-card">
+            <h3>4. Overhead Scales With Reach</h3>
+            <p>
+              Reaching a broad population requires slightly more coordination and outreach overhead (modeled as 2%
+              narrow to 6% broad). Combined with revenue constraints, the allocation frontier shifts up or down as tax
+              capacity changes.
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   )
 }

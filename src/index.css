@@ -2339,3 +2339,262 @@ canvas {
   line-height: 1.5;
   color: var(--muted);
 }
+
+/* =========================================================
+   Public Health Allocation Tradeoffs (.to-*)
+   ========================================================= */
+.to-shell {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.to-scale-note {
+  flex: 0 1 280px;
+}
+
+.to-scale-pill {
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.to-scale-pill strong {
+  color: var(--text-strong);
+}
+
+.to-scale-pill span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.to-slider-warn {
+  border-color: var(--red-border) !important;
+  background: linear-gradient(180deg, var(--red-bg), var(--surface-inset) 70%);
+}
+
+.to-chip-bad {
+  background: var(--red-pill-bg) !important;
+  color: var(--red-text) !important;
+  border-color: var(--red-border) !important;
+}
+
+.to-slider-hint {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* Individual support depth meter */
+.to-depth-card {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.to-depth-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.to-depth-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.to-depth-amount {
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.to-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-strong);
+}
+
+.to-tier-badge.tone-good {
+  background: var(--green-pill-bg);
+  color: var(--green-text);
+  border-color: var(--green-border);
+}
+
+.to-tier-badge.tone-warn {
+  background: var(--yellow-pill-bg);
+  color: var(--yellow-text);
+  border-color: var(--yellow-border);
+}
+
+.to-tier-badge.tone-bad {
+  background: var(--red-pill-bg);
+  color: var(--red-text);
+  border-color: var(--red-border);
+}
+
+.to-depth-bar-track {
+  margin-top: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--surface-chart);
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+}
+
+.to-depth-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+.to-depth-bar-fill.tone-deep {
+  background: linear-gradient(90deg, #0d9488, #16a34a);
+}
+
+.to-depth-bar-fill.tone-mid {
+  background: linear-gradient(90deg, #0284c7, #0b5c7a);
+}
+
+.to-depth-bar-fill.tone-thin {
+  background: linear-gradient(90deg, #f59e0b, #ea580c);
+}
+
+.to-depth-bar-fill.tone-empty {
+  background: var(--red-main);
+}
+
+.to-depth-markers {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.to-depth-desc {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* 100 People Living Allocation Grid */
+.to-people-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 6px;
+  padding: 14px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.to-person-tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface-chart);
+  border: 1px solid var(--border-strong);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.to-person-tile.is-unserved {
+  background: transparent;
+  border: 1px dashed var(--border-strong);
+  opacity: 0.55;
+}
+
+.to-person-tile.is-served.tone-deep {
+  border-color: rgba(13, 148, 136, 0.65);
+}
+
+.to-person-tile.is-served.tone-mid {
+  border-color: rgba(2, 132, 199, 0.55);
+}
+
+.to-person-tile.is-served.tone-thin {
+  border-color: rgba(234, 88, 12, 0.55);
+}
+
+.to-person-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transition: height 0.22s ease, background-color 0.2s ease;
+}
+
+.to-person-fill.tone-deep {
+  background: linear-gradient(180deg, #14b8a6, #0d9488);
+}
+
+.to-person-fill.tone-mid {
+  background: linear-gradient(180deg, #38bdf8, #0284c7);
+}
+
+.to-person-fill.tone-thin {
+  background: linear-gradient(180deg, #fb923c, #ea580c);
+}
+
+.to-legend-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+
+.to-legend-swatch.tone-deep {
+  background: #0d9488;
+}
+
+.to-legend-swatch.tone-mid {
+  background: #0284c7;
+}
+
+.to-legend-swatch.tone-thin {
+  background: #ea580c;
+}
+
+.to-legend-swatch.tone-empty {
+  background: var(--red-main);
+  opacity: 0.5;
+}
+
+.to-legend-swatch.is-unserved {
+  background: transparent;
+  border: 1.5px dashed var(--border-strong);
+}
+
+.to-chart-footnote {
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.to-chart-footnote strong {
+  color: var(--text-strong);
+}
