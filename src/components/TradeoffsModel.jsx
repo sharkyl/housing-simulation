@@ -81,35 +81,35 @@ const SCENARIOS = [
   {
     id: 'balanced',
     label: 'Balanced Compromise',
-    tag: '35% tax · 57 of 100 served',
+    tag: 'Below peak · 57 of 100 served',
     tax: 35,
     breadth: 55,
   },
   {
     id: 'deep-few',
     label: 'Deep Care for a Few',
-    tag: '40% tax · 15 of 100 served',
+    tag: 'Below peak · 15 of 100 served',
     tax: 40,
     breadth: 10,
   },
   {
     id: 'spread-thin',
     label: 'Spread Thin for All',
-    tag: '35% tax · all 100 served',
+    tag: 'Below peak · all 100 served',
     tax: 35,
     breadth: 100,
   },
   {
     id: 'peak-broad',
     label: 'Peak Revenue, Wide Reach',
-    tag: '50% tax · 76 of 100 served',
+    tag: 'At peak (t*) · 76 of 100 served',
     tax: 50,
     breadth: 75,
   },
   {
     id: 'over-taxed',
     label: 'Over-Taxed Trap',
-    tag: '80% tax · past Laffer peak',
+    tag: 'Past peak · shrinking budget',
     tax: 80,
     breadth: 55,
   },
@@ -180,15 +180,15 @@ const describeSupportTier = (depthPct, helpDollars) => {
 
 const describeTaxZone = (tax) => {
   if (tax === 0 || tax === 100) {
-    return { label: 'Zero revenue', tone: 'bad' }
+    return { label: 'Zero revenue', shortPos: tax === 0 ? 'None' : 'Prohibitive', tone: 'bad' }
   }
   if (tax > PEAK_TAX) {
-    return { label: 'Past peak — shrinking', tone: 'bad' }
+    return { label: 'Past peak — shrinking', shortPos: 'Above peak', tone: 'bad' }
   }
-  if (tax >= 46 && tax <= 54) {
-    return { label: 'Near peak capacity', tone: 'good' }
+  if (tax >= 47 && tax <= 53) {
+    return { label: 'At hypothetical peak', shortPos: 'At peak (t*)', tone: 'good' }
   }
-  return { label: 'Rising revenue zone', tone: 'good' }
+  return { label: 'Below peak (rising)', shortPos: 'Below peak', tone: 'good' }
 }
 
 const TradeoffsModel = ({ theme = 'light' }) => {
@@ -284,21 +284,25 @@ const TradeoffsModel = ({ theme = 'light' }) => {
 
   const insightSentence = useMemo(() => {
     if (tax === 0) {
-      return 'At a 0% tax rate, the public budget is $0 — all 100 people in need go unserved regardless of how you design the program.'
+      return 'With no tax revenue raised, the public budget is $0 — all 100 people in need go unserved regardless of how you design the program.'
     }
     if (tax === 100) {
-      return 'At a 100% tax rate, economic activity collapses and public revenue drops to $0 — proving that higher rates do not automatically buy more care.'
+      return 'At the prohibitive extreme of the curve, economic activity collapses and public revenue drops to $0 — showing that higher rates do not automatically buy more care.'
     }
     if (tax > PEAK_TAX) {
-      return `Past the Laffer peak: taxing at ${tax}% shrinks the budget to ${formatCompactDollars(metrics.revDollars)} (${Math.round(metrics.pctOfPeak)}% of peak). You could raise the exact same budget at a ${metrics.mirrorTax}% tax rate with far less economic drag — or reach ${formatCompactDollars(metrics.peakDollars)} at 50%.`
+      return `Past the hypothetical revenue peak: over-taxing shrinks the budget to ${formatCompactDollars(metrics.revDollars)} (${Math.round(metrics.pctOfPeak)}% of peak). A much lower tax level below the peak (gray dot on the curve) raises the exact same budget with far less economic drag.`
     }
+    const taxPhrase =
+      tax >= 47 && tax <= 53
+        ? `At the hypothetical revenue peak (${Math.round(metrics.pctOfPeak)}% of max budget)`
+        : `With taxes below the hypothetical revenue peak (${Math.round(metrics.pctOfPeak)}% of max budget)`
     if (metrics.served <= 18) {
-      return `Concentrated strategy: ${formatCompactDollars(metrics.revDollars)} delivers ${formatCurrency(metrics.helpDollars)}/person (${supportTier.label.toLowerCase()}) to just ${metrics.served} of 100 people — leaving ${metrics.unserved} people completely unserved.`
+      return `${taxPhrase}, a concentrated strategy delivers ${formatCurrency(metrics.helpDollars)}/person (${supportTier.label.toLowerCase()}) to just ${metrics.served} of 100 people — leaving ${metrics.unserved} completely unserved.`
     }
     if (metrics.served >= 85) {
-      return `Universal reach: spreading ${formatCompactDollars(metrics.revDollars)} across ${metrics.served} of 100 people leaves almost no one out, but lowers support to ${formatCurrency(metrics.helpDollars)}/person (${metrics.depthPct}% depth — ${supportTier.label.toLowerCase()}).`
+      return `${taxPhrase}, universal reach spreads ${formatCompactDollars(metrics.revDollars)} across ${metrics.served} of 100 people — lowering support to ${formatCurrency(metrics.helpDollars)}/person (${metrics.depthPct}% depth, ${supportTier.label.toLowerCase()}).`
     }
-    return `At a ${tax}% tax rate (${Math.round(metrics.pctOfPeak)}% of peak revenue), you fund ${metrics.served} of 100 people at ${formatCurrency(metrics.helpDollars)}/person (${supportTier.label}) while ${metrics.unserved} remain unserved.`
+    return `${taxPhrase}, you fund ${metrics.served} of 100 people at ${formatCurrency(metrics.helpDollars)}/person (${supportTier.label}) while ${metrics.unserved} remain unserved.`
   }, [tax, metrics, supportTier])
 
   const applyScenario = (scenario) => {
@@ -368,13 +372,13 @@ const TradeoffsModel = ({ theme = 'light' }) => {
           </div>
           <div className="to-scale-note">
             <span className="hc-micro-label" style={{ marginBottom: 4 }}>
-              Illustrative scale
+              Illustrative scale (not a real-world rate)
             </span>
             <div className="to-scale-pill">
               <div>
                 <strong>$1.0M peak budget</strong> across <strong>100 people in need</strong>
               </div>
-              <span>Same ratios as $100M across 10,000 residents</span>
+              <span>Revenue peak sits at midpoint (t*) purely for illustration — not a 50% tax target</span>
             </div>
           </div>
         </div>
@@ -482,14 +486,14 @@ const TradeoffsModel = ({ theme = 'light' }) => {
           </div>
 
           <div className="hs-slider-list">
-            {/* Lever 1: Tax Rate */}
+            {/* Lever 1: Tax Level relative to hypothetical peak */}
             <div className={`hs-slider-item ${tax > PEAK_TAX ? 'to-slider-warn' : ''}`}>
               <div className="hs-slider-head">
                 <label htmlFor="to-tax" className="hs-slider-label">
-                  <Percent size={14} /> Tax Rate (Revenue Engine)
+                  <Percent size={14} /> Tax Level (Relative to Hypothetical Peak)
                 </label>
                 <span className="hs-slider-val">
-                  {tax}%
+                  {taxZone.shortPos}
                   <span className={`hs-slider-chip ${tax > PEAK_TAX ? 'to-chip-bad' : ''}`}>
                     {taxZone.label}
                   </span>
@@ -506,14 +510,16 @@ const TradeoffsModel = ({ theme = 'light' }) => {
                 onChange={(e) => handleTaxChange(Number(e.target.value))}
               />
               <div className="hc-range-scale">
-                <span>0% ($0)</span>
-                <span>50% (Peak $1.0M)</span>
-                <span>100% ($0)</span>
+                <span>None ($0)</span>
+                <span>Hypothetical peak t* ($1.0M)</span>
+                <span>Prohibitive ($0)</span>
               </div>
               <p className="to-slider-hint">
-                {tax <= PEAK_TAX
-                  ? `Raising taxes toward 50% grows the budget, though each extra point yields less revenue than the last.`
-                  : `You are ${tax - PEAK_TAX} points past the revenue peak — higher rates shrink the tax base and reduce available aid.`}
+                {tax < PEAK_TAX
+                  ? 'Positioned below the hypothetical revenue-maximizing rate (placed at the midpoint purely for illustration — not a literal 50% tax rate). Moving closer to the peak yields diminishing extra revenue.'
+                  : tax === PEAK_TAX
+                  ? 'At the hypothetical revenue-maximizing point (t*). Real-world peaks vary widely by tax type and economy — the midpoint here is conceptual, not a 50% recommendation.'
+                  : 'Past the hypothetical revenue peak — higher rates shrink the tax base and leave less funding available for care.'}
               </p>
             </div>
 
@@ -587,7 +593,7 @@ const TradeoffsModel = ({ theme = 'light' }) => {
           <p className="hs-lottery-desc">
             Each square is <strong>1 person in need</strong>. Colored fill shows how deep their support is; empty
             squares receive no program slot. Watch tiles fill deeply on the left, thin out on the right, or drain when
-            taxes pass 50%.
+            taxes push past the revenue peak.
           </p>
 
           <div
@@ -661,7 +667,8 @@ const TradeoffsModel = ({ theme = 'light' }) => {
             <div>
               <h2>1. The Revenue Ceiling (Laffer Curve)</h2>
               <p className="hs-chart-sub">
-                Tax rate vs. public budget — shaded red zone marks diminishing, self-defeating tax rates (&gt;50%)
+                Conceptual tax level vs. public budget — midpoint (t*) marks the hypothetical revenue peak, not a
+                literal 50% tax rate; shaded red zone is past-peak
               </p>
             </div>
           </div>
@@ -686,8 +693,14 @@ const TradeoffsModel = ({ theme = 'light' }) => {
                   type="number"
                   domain={[0, 100]}
                   ticks={[0, 25, 50, 75, 100]}
-                  tickFormatter={(v) => `${v}%`}
-                  tick={{ fill: chartColors.tick, fontSize: 12 }}
+                  tickFormatter={(v) => {
+                    if (v === 0) return 'None'
+                    if (v === 25) return 'Below peak'
+                    if (v === 50) return 'Peak (t*)'
+                    if (v === 75) return 'Above peak'
+                    return 'Prohibitive'
+                  }}
+                  tick={{ fill: chartColors.tick, fontSize: 11 }}
                   axisLine={{ stroke: chartColors.grid }}
                 />
                 <YAxis
@@ -705,7 +718,13 @@ const TradeoffsModel = ({ theme = 'light' }) => {
                     color: chartColors.tooltipText,
                     fontSize: 13,
                   }}
-                  labelFormatter={(v) => `Tax rate: ${v}%`}
+                  labelFormatter={(v) =>
+                    v === 50
+                      ? 'Hypothetical peak (t*)'
+                      : v < 50
+                      ? `Below peak (${v}/50 of t*)`
+                      : `Above peak (${v}/50 of t* — past peak)`
+                  }
                   formatter={(value) => [formatCurrency(value), 'Public budget']}
                 />
                 <ReferenceLine
@@ -713,7 +732,7 @@ const TradeoffsModel = ({ theme = 'light' }) => {
                   stroke={chartColors.peakGhost}
                   strokeDasharray="4 4"
                   label={{
-                    value: 'Peak (50%)',
+                    value: 'Hypothetical peak (t*)',
                     position: 'insideTopRight',
                     fill: chartColors.tick,
                     fontSize: 11,
@@ -759,14 +778,15 @@ const TradeoffsModel = ({ theme = 'light' }) => {
           <div className="to-chart-footnote">
             {tax > PEAK_TAX && tax < 100 ? (
               <span>
-                The gray dot at <strong>{metrics.mirrorTax}%</strong> raises the exact same{' '}
-                <strong>{formatCompactDollars(metrics.revDollars)}</strong> budget with a much lower tax rate.
+                The gray dot on the left raises the exact same{' '}
+                <strong>{formatCompactDollars(metrics.revDollars)}</strong> budget at a much lower tax burden below the
+                peak.
               </span>
             ) : (
               <span>
-                Current selection: <strong>{tax}% tax</strong> raises{' '}
+                Current position: <strong>{taxZone.shortPos.toLowerCase()}</strong>, raising{' '}
                 <strong>{formatCompactDollars(metrics.revDollars)}</strong> ({Math.round(metrics.pctOfPeak)}% of the
-                $1.0M peak).
+                illustrative $1.0M peak).
               </span>
             )}
           </div>
@@ -784,7 +804,7 @@ const TradeoffsModel = ({ theme = 'light' }) => {
               </h2>
               <p className="hs-chart-sub">
                 {allocMetric === 'depth'
-                  ? 'Serving more people splits the budget thinner; dashed line shows peak-revenue ceiling (50% tax)'
+                  ? 'Serving more people splits the budget thinner; dashed line shows the hypothetical peak-revenue ceiling'
                   : 'Summarizing breadth + depth with diminishing returns per extra dollar (optional utility lens)'}
               </p>
             </div>
@@ -862,7 +882,7 @@ const TradeoffsModel = ({ theme = 'light' }) => {
                     dataKey={allocMetric === 'depth' ? 'peakHelpDollars' : 'peakImpactScore'}
                     name={
                       allocMetric === 'depth'
-                        ? 'At peak revenue (50% tax)'
+                        ? 'At hypothetical peak revenue'
                         : 'Impact at peak revenue'
                     }
                     stroke={chartColors.peakGhost}
@@ -929,9 +949,10 @@ const TradeoffsModel = ({ theme = 'light' }) => {
           <div className="hs-prompt-card">
             <h3>1. Every Public Budget Has a Ceiling</h3>
             <p>
-              The hump-shaped Laffer curve illustrates scarcity: raising tax rates increases funding up to a point,
-              after which economic contraction or capital flight shrinks the tax base. Past the peak, higher rates
-              actually leave <em>less</em> money for public health.
+              The hump-shaped Laffer curve illustrates scarcity: raising taxes increases funding up to a hypothetical
+              revenue-maximizing point (<code>t*</code>), after which economic contraction or capital flight shrinks
+              the tax base. Placing <code>t*</code> at the midpoint is purely conceptual — real-world tipping points
+              vary by tax type and economy and are not literally 50%.
             </p>
           </div>
           <div className="hs-prompt-card">
