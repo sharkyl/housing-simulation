@@ -40,19 +40,21 @@ function Structure({type,building,features=[]}){
     <path d="M1 9v-9l6 -3v9Z" fill="#405951"/>
   </g>
 }
-export default function DistrictMap({game,selected,onSelect,tool,paused,act,onPrograms,flash}){
+export default function DistrictMap({game,selected,onSelect,tool,paused,act,onPrograms,flash,onRules}){
   const residents = useResidents(game, paused, flash)
   return <>
     <header><h2>District map</h2>
+      <button className="dc-meet" onClick={onRules}>City books &amp; election rules</button>
       {game.roster.length > 0 && <button className="dc-meet" onClick={()=>residents.onPick((game.roster.find(p=>!p.sheltered) || game.roster[0]).id)}>Meet residents</button>}
     </header>
+    <div className="dc-map-wrap">
     <svg className="dc-map" viewBox="0 0 680 365" role="group" aria-label="Buildable district map">
     <defs><pattern id="dc-water" width="40" height="18" patternUnits="userSpaceOnUse"><path d="M4 10q3 2 7 0m16-6h4" fill="none" stroke="#ecf6eb" strokeWidth="1.5" opacity=".55"/></pattern></defs>
-    <rect width="680" height="365" fill="#bad9d5"/><rect width="680" height="365" fill="url(#dc-water)"/>
+    <rect x="-680" y="-365" width="2040" height="1095" fill="#bad9d5"/><rect x="-680" y="-365" width="2040" height="1095" fill="url(#dc-water)"/>
     <path d="M39 185l301 140 301-140v10L340 336 39 196Z" fill="#859d8d"/>
-    <path d="M469 125L700 18" stroke="#678286" strokeWidth="17"/>
-    <path d="M469 125L700 18" stroke="#9aa9a8" strokeWidth="13"/>
-    <path d="M469 125L700 18" stroke="#ffedc5" strokeDasharray="6 6"/>
+    <path d="M469 125L1162 -196" stroke="#678286" strokeWidth="17"/>
+    <path d="M469 125L1162 -196" stroke="#9aa9a8" strokeWidth="13"/>
+    <path d="M469 125L1162 -196" stroke="#ffedc5" strokeDasharray="6 6"/>
     {ordered.map(t=>{
       const site=game.sites.find(v=>v.id===t.id),lot=t.kind==='lot',picked=selected===t.id
       const accessible=lot?{role:'button',tabIndex:0,'aria-pressed':picked,'aria-label':lotName(t.id)+' '+(site?site.features?.length ? 'Shelter · '+site.features.map(key=>shelterOptions[key].name).join(' · ') : buildings[site.type].name:(t.transit?'Transit lot':'Standard lot')),onClick:()=>onSelect(t.id),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(t.id)}}}:{}
@@ -71,5 +73,6 @@ export default function DistrictMap({game,selected,onSelect,tool,paused,act,onPr
     <ResidentLayer {...residents}/>
   </svg>
   <ResidentCard game={game} residents={residents} act={act} onPrograms={onPrograms}/>
+  </div>
   </>
 }
