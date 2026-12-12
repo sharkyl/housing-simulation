@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
-import HomelessPolicyGame from './game/HomelessPolicyGame'
+import NeighborhoodGame from './game/NeighborhoodGame'
 import './index.css'
 import './game/game.css'
 
@@ -44,7 +44,7 @@ function StandaloneGameApp() {
     })
   }
 
-  return <HomelessPolicyGame theme={theme} onToggleTheme={toggleTheme} isStandalone />
+  return <NeighborhoodGame theme={theme} onToggleTheme={toggleTheme} isStandalone />
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(

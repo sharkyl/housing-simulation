@@ -1,0 +1,95 @@
+import React, { useEffect, useReducer, useState } from 'react'
+import { ArrowRight, BedDouble, Building2, Hammer, Heart, Landmark, Store, Users, Wallet } from 'lucide-react'
+import HomelessPolicyGame from './HomelessPolicyGame'
+import DistrictMap from './DistrictMap'
+import { arrivals, ballots, buildings, districtTurn, ledger, limit, lotName, nextOpening, marketBonus, plan, programs, startDistrict, TERM, tiles } from './districtEngine'
+import './neighborhood.css'
+
+const icons={shelter:BedDouble, homes:Building2, market:Store}
+const cash=n=>(n<0?'−':'')+'$'+Math.abs(n)+'k'
+const signed=n=>(n>0?'+':'')+cash(n)
+const date=month=>new Date(2027,month,1).toLocaleDateString('en-US',{month:'short',year:'numeric'})
+const saveKey = 'bay-district-term-v1'
+function loadDistrict(){
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(saveKey))
+    if(saved && Number.isInteger(saved.month) && saved.month >= 0 && saved.month <= TERM &&
+       Number.isFinite(saved.cash) && Number.isFinite(saved.popularity) &&
+       Array.isArray(saved.sites) && Array.isArray(saved.teams)) return saved
+  } catch { /* Storage can be unavailable in private browsing. */ }
+  return startDistrict()
+}
+function Council({game,act}){
+  const ballot=ballots[game.ballot]
+  return <section className="dc-decision" aria-label="Council vote"><Landmark size={24}/><small>COUNCIL VOTE</small><h2>{ballot.title}</h2><p>{ballot.detail}</p>
+    {ballot.choices.map((c,i)=><button key={c.effect} disabled={c.cost>0 && game.cash<c.cost} onClick={()=>act({kind:'vote',index:i})}><b>{c.label}</b><span>{c.hint}</span></button>)}</section>
+}
+function TeamPanel({game,act}){
+  return <div className="dc-teams"><p>{3-game.teams.length} of 3 teams available · One training slot</p>
+    {Object.entries(programs).map(([type,p])=>{
+      const action={kind:'team',type}, why=limit(game,action)
+      return <div key={type} className="dc-program"><h3>{p.name}</h3><span>{p.effect}</span><small>{cash(p.cost)} to start · {p.months} mo to launch · {cash(p.upkeep)}/mo</small>
+        <button disabled={!!why} onClick={()=>act(action)}>{why || 'Assign team'}</button></div>
+    })}
+    {game.teams.map((t,i)=><div className="dc-team" key={i}><span>{programs[t.type].name} · {t.ready>game.month?'ready in '+(t.ready-game.month)+' mo':'active'}</span><button disabled={game.cash<=0} onClick={()=>act({kind:'release',index:i})}>Release</button></div>)}</div>
+}
+function BuildPanel({game,type,setType,selected,act}){
+  const used=game.sites.find(v=>v.id===selected)
+  const b=selected===null?buildings[type]:plan(type,selected)
+  const income=b.income+(type==='market'&&selected!==null?marketBonus(game,selected):0)
+  const action={kind:'build',type,id:selected}
+  const blocked=selected===null?'Select an empty lot':limit(game,action)
+  return <><div className="dc-tools">{Object.entries(buildings).map(([key,item])=>{
+    const Icon=icons[key]
+    return <button key={key} aria-pressed={key===type} onClick={()=>setType(key)}><i style={{background:item.color}}><Icon size={20}/></i><span><b>{item.name}</b><small>From {cash(item.cost)} · {item.months} mo</small></span></button>
+  })}</div>
+  {used ? <div className="dc-inspect"><small>LOT {lotName(selected)}</small><h3>{buildings[used.type].name}</h3><p>{used.ready>game.month?'Opens in '+(used.ready-game.month)+' months.':used.type==='homes'?used.occupied+' of '+plan(used.type,used.id).capacity+' homes occupied.':used.type==='shelter'?plan(used.type,used.id).capacity+' shelter beds.':'Open market · '+cash(plan('market',used.id).income+marketBonus(game,used.id))+' income per month.'}</p><p>Choose an empty lot to build.</p></div> :
+    <div className="dc-inspect"><small>{selected===null?'PROJECT PREVIEW':'LOT '+lotName(selected)+' · '+(tiles[selected].transit?'TRANSIT FRONTAGE':'STANDARD LOT')}</small>
+      <h3>{b.name}</h3><p>{type==='shelter'?b.capacity+' beds. Staff help residents find homes.':type==='homes'?b.capacity+' permanent homes. Up to 4 move-ins a month.':'Job placements and tax income. Earn $3k more per adjoining occupied apartment building (up to $6k).'}</p>
+      <div className="dc-facts"><span>Opens in <b>{b.months-(type==='homes'&&game.fastHomes?1:0)} mo</b></span><span>Income <b>+{cash(income)}/mo</b></span><span>Upkeep <b>{cash(b.upkeep)}/mo</b></span></div>
+      <button className="dc-primary" disabled={!!blocked} onClick={()=>act(action)}>{blocked || 'Build for '+cash(b.cost)}</button>
+    </div>}</>
+}
+export default function NeighborhoodGame(props){
+  const [game,act]=useReducer(districtTurn,null,loadDistrict)
+  const [type,setType]=useState('shelter'),[tab,setTab]=useState('build'),[selected,setSelected]=useState(null)
+  const [full,setFull]=useState(()=>new URLSearchParams(window.location.search).get('autostart')==='1')
+  const [confirmReset,setConfirmReset]=useState(false)
+  useEffect(()=>{
+    try { window.localStorage.setItem(saveKey,JSON.stringify(game)) } catch { /* The current term still runs in memory. */ }
+  },[game])
+  if(full) return <><button className="dc-back" onClick={()=>setFull(false)}>← Return to Bay District</button><HomelessPolicyGame {...props}/></>
+  const book=ledger(game), next=ledger(game,game.month+1), finished=game.month===TERM, won=game.popularity>=55&&game.cash>=0
+  const opening=nextOpening(game)
+  const crews=2-game.sites.filter(v=>v.ready>game.month).length
+  const restart=()=>{act({kind:'restart'});setSelected(null);setTab('build');setType('shelter');setConfirmReset(false)}
+  return <main className="dc-game">
+    <header className="dc-nav"><a href="/">← Housing Sim</a><button onClick={()=>setFull(true)}>Full policy simulator ↗</button></header>
+    <header className="dc-title"><div><small>CITY MANAGEMENT</small><h1>Bay District</h1></div><span>{date(game.month)}<small>{finished?'Election day':'Election in '+(TERM-game.month)+' mo'}</small></span></header>
+    <section className="dc-meters" aria-label="City dashboard">
+      <div><Wallet/><span>Treasury<strong>{cash(game.cash)}</strong><small>{signed(next.net)} next month</small></span></div>
+      <div><Heart/><span>Popularity<strong>{game.popularity}%</strong><small>{game.month>0 ? (game.approvalChange>0?'+':'')+game.approvalChange+' last month' : '55% to win'}</small><meter min="0" max="100" value={game.popularity} aria-label="Popularity"/></span></div>
+      <div><Users/><span>Sleeping outside<strong>{book.outside}</strong><small>{Math.min(game.need,book.beds)} in shelter</small></span></div>
+    </section>
+    <div className="dc-layout"><section className="dc-board">
+      <header><h2>District map</h2><span><Hammer size={14}/>{crews}/2 crews free</span></header>
+      <DistrictMap game={game} tool={type} outside={book.outside} selected={selected} onSelect={id=>{setSelected(id);setTab('build')}}/>
+      <div className="dc-legend"><span><i/> Standard lot</span><span><i/> Transit lot</span><span className="dc-legend-hint">Transit: +$15k for more beds, homes or tax income.</span></div>
+      <div className="dc-month"><div><small>{game.month?'MONTHLY DISPATCH':'FIRST MOVE'}</small><p role="status">{game.report}</p></div>
+      {opening?.months>1 && <button className="dc-wait" onClick={()=>act({kind:'wait'})}>Wait {opening.months} months<small>{opening.reason}</small></button>}
+      {!finished&&<button className="dc-primary" disabled={!!game.ballot} onClick={()=>act({kind:'advance'})}>Next month <ArrowRight size={16}/></button>}</div>
+      <details><summary>City books &amp; election rules</summary><p>Win the election with at least 55% popularity and a solvent treasury. Advance time when your orders are ready.</p>
+        <p>Next month: {cash(next.income)} in taxes and grants, {cash(next.upkeep)} in operating costs. Buildings start earning and charging upkeep when they open.</p>
+        <p>Popularity rises with 18 or fewer people outside and falls above 18. More than 32 people relying on shelter costs 3 points a month. Debt costs another 4 points per month and freezes new orders.</p>
+        <p>Each month, one resident finds a home elsewhere, plus one per 12 occupied shelter beds, up to two extra. Apartments provide permanent homes; occupied apartments stay occupied.</p>
+        {!finished && (confirmReset ? <p>Start over from January? <button onClick={restart}>Restart term</button> <button onClick={()=>setConfirmReset(false)}>Keep playing</button></p> : <p><button onClick={()=>setConfirmReset(true)}>Start over</button></p>)}
+      </details>
+    </section><aside className="dc-panel">
+      {finished?<section className="dc-decision"><Landmark/><small>ELECTION RESULTS</small><h2>{won?'You won another term.':'The district voted for change.'}</h2>
+        <p>{game.popularity}% approval · {cash(game.cash)} in reserve</p><p>{game.moved} residents moved home. Your teams prevented {game.prevented} arrivals.</p><p>Target: 55% popularity and a solvent treasury.</p><button onClick={restart}>Start a new term</button></section>:
+        game.ballot?<Council game={game} act={act}/>:<><div className="dc-tabs">{['build','programs'].map(k=><button key={k} aria-pressed={tab===k} onClick={()=>setTab(k)}>{k==='build'?'Construction':'Programs'}</button>)}</div>
+        {tab==='build'?<BuildPanel game={game} type={type} selected={selected} setType={setType} act={act}/>:<TeamPanel game={game} act={act}/>}</>}
+    </aside></div>
+    {!finished&&<footer>Next month: {arrivals(game.month+1)} residents at risk before prevention. <span>Election target: 55% popularity · Stay solvent</span></footer>}
+  </main>
+}

@@ -6,7 +6,7 @@ import TradeoffsModel from './components/TradeoffsModel'
 import ProviderList from './components/ProviderList'
 import Navigation from './components/Navigation'
 
-const HomelessPolicyGame = lazy(() => import('./game/HomelessPolicyGame'))
+const NeighborhoodGame = lazy(() => import('./game/NeighborhoodGame'))
 
 const ROUTES = {
   '/': 'home',
@@ -111,7 +111,7 @@ function App() {
   if (currentRoute === '/game') {
     return (
       <Suspense fallback={<div className="page-shell">Loading policy simulation…</div>}>
-        <HomelessPolicyGame theme={theme} onToggleTheme={toggleTheme} />
+        <NeighborhoodGame theme={theme} onToggleTheme={toggleTheme} />
       </Suspense>
     )
   }
