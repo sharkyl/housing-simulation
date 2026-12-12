@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { activities, arrive, stepResident } from './residents.js'
 import { acceptsBed, canMove, histories, needsSupport, outreachList, profile } from './housingPaths.js'
-import { tiles, TERM } from './districtEngine'
+import { lotName, tiles, TERM } from './districtEngine'
 
 const roads = tiles.filter(tile => tile.kind === 'road')
 
@@ -77,16 +77,14 @@ function Arrival({ entry, index, destination }) {
   </g>
 }
 
-export function ResidentLayer({ roster, selected, onPick, people, arrivals, visits, sites, month }) {
-  const open = sites.filter(s=>s.ready<=month && s.type==='shelter')
+export function ResidentLayer({ roster, selected, onPick, people, arrivals, visits }) {
   return <>
     {roster.filter(p=>!p.sheltered && !arrivals.some(a=>a.id===p.id)).map(({id})=>
       <StreetResident key={id} person={people[id] || arrive(id)} selected={id === selected}
         visiting={visits.has(id)} onPick={onPick}/>)}
     {arrivals.map((entry,index)=>{
       const resident = roster.find(p=>p.id===entry.id)
-      const site = open.length && open[index % open.length]
-      const tile = site && tiles[site.id]
+      const tile = tiles[resident?.shelterId]
       const destination = resident?.sheltered && tile ? [340+(tile.x-tile.y)*43,70+(tile.x+tile.y)*20] : null
       return <Arrival key={entry.id} entry={entry} index={index} destination={destination}/>
     })}
@@ -94,7 +92,7 @@ export function ResidentLayer({ roster, selected, onPick, people, arrivals, visi
 }
 
 export function useResidents(game, paused, flash) {
-  const {roster, month, sites} = game
+  const {roster, month} = game
   const [selected, onPick] = useState(null)
   const [people, setPeople] = useState({})
   const [animatedMonth,setAnimatedMonth] = useState(month)
@@ -122,7 +120,7 @@ export function useResidents(game, paused, flash) {
   }, [paused, roster])
   const upcoming = outreachList(roster,game.teams,month+1,game.priority)
   const visits = new Set(upcoming.map(p=>p.id))
-  return {roster,month,sites,people,selected,onPick,visits,arrivals:entering ? flash.arrivals : []}
+  return {roster,month,people,selected,onPick,visits,arrivals:entering ? flash.arrivals : []}
 }
 
 export function ResidentCard({ game, residents, act, onPrograms }) {
@@ -140,8 +138,13 @@ export function ResidentCard({ game, residents, act, onPrograms }) {
   }
   const needsVisit = record && needsSupport(record)
   const team = game.teams.some(t=>t.type==='outreach')
-  const shelter = !record || record.sheltered ? '' : path.shelter === null ? 'Needs a different setting.'
-    : acceptsBed(record) ? 'Waiting for a bed.' : 'Getting to know the shelter team.'
+  const shelter = !record ? '' : record.sheltered
+    ? record.shelterId === 'winter' ? 'Staying at the winter hall.' : 'Staying at '+lotName(record.shelterId)+'.'
+    : path.requires === 'pets' ? 'Needs a pet-friendly bed.'
+    : path.requires === 'allDay' ? 'Needs 24-hour access.'
+    : acceptsBed(record) ? 'Waiting for a bed.'
+    : path.privateRoom ? 'Would take a private room now or a shared bed after outreach.'
+    : 'Getting to know the shelter team.'
   return <div className="dc-profile">
     <div className="dc-resident-card">
       <svg aria-hidden="true" viewBox="-13 -20 26 24"><Person person={record && !record.sheltered ? person : {...person, activity:'sit'}}/></svg>
@@ -152,7 +155,7 @@ export function ResidentCard({ game, residents, act, onPrograms }) {
     </div>
     {record && <div className="dc-path">
       <p>{shelter} {canMove(record) ? 'Application ready.' : 'Needs help with a housing application.'}</p>
-      {needsVisit && <p>Building trust · {record.visits} of {Math.max(path.shelter || 0,path.housing)} visits {visits.has(selected) && game.month<TERM && '· Next visit scheduled'}</p>}
+      {needsVisit && <p>Building trust · {record.visits} of {Math.max(record.sheltered ? 0 : path.shelter || 0,path.housing)} visits {visits.has(selected) && game.month<TERM && '· Next visit scheduled'}</p>}
       {needsVisit && game.month<TERM && !game.ballot && (team
         ? <button disabled={game.cash<=0} onClick={()=>act({kind:'prioritize',id:selected})}>{game.priority===selected?'Remove priority':'Prioritize for outreach'}</button>
         : <button onClick={onPrograms}>Find an outreach team</button>)}

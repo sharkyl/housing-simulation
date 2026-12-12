@@ -120,3 +120,14 @@
   @keyframes district-press { from { transform:translateY(-8px); opacity:.3; } }
 }
 @media(prefers-reduced-motion:reduce) { .dc-arrival { display:none; } }
+
+.dc-options { display:grid;gap:4px;margin-top:8px; }
+.dc-options label { display:flex;align-items:center;gap:7px;cursor:pointer;padding:6px 7px;border:1px solid var(--line);border-radius:7px; }
+.dc-options label:hover { border-color:#52796a; }
+.dc-options label:has(:checked) { border-color:#52796a;background:#e6eee0; }
+.dc-options input { flex:none;width:16px;height:16px;margin:0;accent-color:#285d50; }
+.dc-options input:focus-visible { outline:2px solid #b76b2e;outline-offset:2px; }
+.dc-options span { flex:1;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:4px;font-size:13px; }
+.dc-options small { font-size:12px;font-variant-numeric:tabular-nums; }
+.dc-options em { width:100%;color:var(--muted);font-style:normal;font-size:12px; }
+.dc-inspect .dc-options p { background:#f7ebcf;border-radius:6px;padding:6px 9px;font-size:13px;margin:2px 0 0; }

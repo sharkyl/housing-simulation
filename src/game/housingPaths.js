@@ -40,13 +40,13 @@ export const histories = {
 const profiles = [
   { story:'connection', shelter:2, housing:3, detail:'Has friends at the day center and wants to tour the shelter with someone familiar.' },
   { story:'rent', shelter:0, housing:0, detail:'The building sold after years in the same flat. Has references and a deposit ready.' },
-  { story:'dog', shelter:null, housing:1, detail:'Needs a place that welcomes a dog. The night shelter has a no-pets rule.' },
+  { story:'dog', shelter:null, requires:'pets', housing:1, detail:'Has a dog who’s been a companion through long nights outside. They need to stay together.' },
   { story:'application', shelter:0, housing:2, detail:'Back at work after surgery. Needs help getting pay records and completing an application.' },
   { story:'car', shelter:0, housing:0, detail:'Has been sleeping in a borrowed car between shifts. A room would mean a full night’s rest.' },
-  { story:'belongings', shelter:2, housing:2, detail:'Worries about losing the last boxes from home. Wants help finding safe storage first.' },
-  { story:'connection', shelter:2, housing:2, detail:'Prefers to meet the staff a few times before trying a shared room.' },
+  { story:'belongings', shelter:2, privateRoom:true, housing:2, detail:'Worries about losing the last boxes from home. A room with a lock or help finding storage would make a difference.' },
+  { story:'connection', shelter:2, privateRoom:true, housing:2, detail:'Sleeps better alone. Would try a shared room after getting to know the staff.' },
   { story:'application', shelter:0, housing:0, detail:'Has a completed application and hopes to live close to family again.' },
-  { story:'car', shelter:null, housing:0, detail:'Works nights and needs somewhere to sleep during the day. The shelter closes each morning.' },
+  { story:'car', shelter:null, requires:'allDay', housing:0, detail:'Works nights. By the time the shift ends, most shelters are closing for the day.' },
   { story:'rent', shelter:0, housing:1, detail:'Lost a lease after hours were cut. Needs help tracking down a former landlord.' },
 ]
 
@@ -59,30 +59,56 @@ export function profile(id) {
   return base
 }
 export const canMove = person => person.visits >= profile(person.id).housing
-export function acceptsBed(person) {
-  const minimum = profile(person.id).shelter
-  return minimum !== null && person.visits >= minimum
+export function acceptsBed(person, features = []) {
+  const path = profile(person.id)
+  if (path.requires) return features.includes(path.requires)
+  return person.visits >= path.shelter || (features.includes('private') && !!path.privateRoom)
 }
 export const needsSupport = person => !canMove(person) ||
-  (profile(person.id).shelter !== null && !acceptsBed(person))
+  (!person.sheltered && !profile(person.id).requires && !acceptsBed(person))
 
-export function assignBeds(roster, beds) {
-  // Keep current beds first, then offer vacancies in arrival order.
-  const occupants = new Set(roster.filter(p => p.sheltered).slice(0, beds).map(p => p.id))
-  for (const p of roster) {
-    if (occupants.size >= beds) break
-    if (acceptsBed(p)) occupants.add(p.id)
+export function assignBeds(roster, shelters) {
+  // Prefer less specialized beds. If a site is full, look for a chain of
+  // transfers that keeps everyone indoors while freeing a compatible bed.
+  const sites = shelters.map(site => ({...site, occupants:[]}))
+    .sort((a,b) => a.features.length - b.features.length)
+  function place(person, seen) {
+    const options = sites.filter(site => !seen.has(site) &&
+      (acceptsBed(person, site.features) || (person.legacyBed && person.shelterId === site.id)))
+    const free = options.find(site => site.occupants.length < site.beds)
+    if (free) {
+      free.occupants.push(person)
+      return true
+    }
+    for (const site of options) {
+      if (seen.has(site)) continue
+      seen.add(site)
+      const index = site.occupants.findIndex(other => place(other, seen))
+      if (index >= 0) {
+        site.occupants[index] = person
+        return true
+      }
+    }
+    return false
   }
-  return roster.map(p => ({ ...p, sheltered: occupants.has(p.id) }))
+  // Current residents have priority, then the longest-waiting neighbors.
+  for (const person of roster) if (person.sheltered) place(person, new Set())
+  for (const person of roster) if (!person.sheltered) place(person, new Set())
+  const assigned = new Map()
+  for (const site of sites) for (const p of site.occupants) assigned.set(p.id, site.id)
+  return roster.map(p => ({...p, sheltered:assigned.has(p.id), shelterId:assigned.get(p.id) ?? null}))
 }
 
-export function initialRoster(need, moved, beds, legacy = false) {
+export function initialRoster(need, moved, shelters, legacy = false) {
+  const beds = shelters.flatMap(site => Array(site.beds).fill(site.id))
   const people = Array.from({length:need}, (_, index) => {
     const id = moved + index
-    const sheltered = legacy && index < beds
-    return {id, visits:sheltered ? profile(id).shelter || 0 : 0, sheltered, joined:0}
+    const sheltered = legacy && index < beds.length
+    const person = {id, visits:sheltered ? profile(id).shelter || 0 : 0, sheltered, joined:0}
+    if (sheltered && !acceptsBed(person)) return {...person, legacyBed:true, shelterId:beds[index]}
+    return person
   })
-  return assignBeds(people, beds)
+  return assignBeds(people, shelters)
 }
 
 export const VISITS_PER_TEAM = 8

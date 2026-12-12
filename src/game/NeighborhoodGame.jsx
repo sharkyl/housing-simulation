@@ -2,12 +2,13 @@ import React, { useEffect, useReducer, useState } from 'react'
 import { ArrowRight, BedDouble, Building2, Hammer, Heart, Landmark, Store, Users, Wallet } from 'lucide-react'
 import HomelessPolicyGame from './HomelessPolicyGame'
 import DistrictMap from './DistrictMap'
-import { arrivals, ballots, buildings, districtTurn, ledger, limit, lotName, nextOpening, restoreDistrict, marketBonus, plan, programs, startDistrict, TERM, tiles } from './districtEngine'
+import { arrivals, ballots, buildings, districtTurn, ledger, limit, lotName, nextOpening, restoreDistrict, marketBonus, plan, programs, shelterOptions, startDistrict, TERM, tiles } from './districtEngine'
+import { acceptsBed } from './housingPaths'
 import { Advisor, Welcome } from './DistrictGuide'
 import './neighborhood.css'
 
 const purpose = {
-  shelter: 'Get people indoors next month while permanent homes are under construction.',
+  shelter: 'Get people indoors while they look for a home.',
   homes: 'Give residents a permanent home and free up shelter beds for others.',
   market: 'Fund services with tax revenue and connect trainees with jobs.',
 }
@@ -40,21 +41,59 @@ function TeamPanel({game,act}){
     })}
     {game.teams.map((t,i)=><div className="dc-team" key={i}><span>{programs[t.type].name} · {t.ready>game.month?'ready in '+(t.ready-game.month)+' mo':'active'}</span><button disabled={game.cash<=0} onClick={()=>act({kind:'release',index:i})}>Release</button></div>)}</div>
 }
+function ShelterOptions({game, features, setFeatures}) {
+  const outside = game.roster.filter(p=>!p.sheltered)
+  const willing = outside.filter(p=>acceptsBed(p,features)).length
+  return <div className="dc-options" role="group" aria-label="Shelter options">
+    {Object.entries(shelterOptions).map(([key, option])=>{
+      const checked = features.includes(key)
+      return <label key={key}>
+        <input type="checkbox" checked={checked} onChange={()=>setFeatures(checked ? features.filter(f=>f!==key) : [...features,key])}/>
+        <span><b>{option.name}</b><small>+{cash(option.cost)} · +{cash(option.upkeep)}/mo</small>
+          <em>{option.benefit}</em></span>
+      </label>
+    })}
+    <p aria-live="polite"><b>{willing} of {outside.length}</b> outside would take a bed here today.</p>
+  </div>
+}
+
+function SiteDetails({game, site}) {
+  const b = plan(site.type,site.id,site.features)
+  const wait = site.ready - game.month
+  const shelter = site.type==='shelter'
+  const beds = shelter && ledger(game).shelters.find(v=>v.id===site.id)?.beds
+  const occupants = game.roster.filter(p=>p.shelterId===site.id)
+  const helped = occupants.filter(p=>!acceptsBed(p)).length
+  return <div className="dc-inspect"><small>LOT {lotName(site.id)}</small><h3>{b.name}</h3>
+    {shelter && <p>{b.features.length ? b.features.map(k=>shelterOptions[k].name).join(' · ') : 'Shared rooms · Overnight only'}</p>}
+    {wait>0 ? <p>Opens in {wait} {wait===1?'month':'months'}.</p>
+      : site.type==='homes' ? <p>{site.occupied} of {b.capacity} homes occupied.</p>
+      : shelter ? <><p><b>{occupants.length} of {beds}</b> beds occupied.</p>
+        {!!helped && <p>{helped} {helped===1?'guest needs':'guests need'} the extra services here to stay indoors.</p>}</>
+      : <p>Open market · {cash(b.income+marketBonus(game,site.id))} income per month.</p>}
+    {shelter && <p className="dc-spec">{wait>0 && b.capacity+' beds · '}{cash(b.upkeep)}/mo upkeep</p>}
+    <p>Choose an empty lot to build.</p></div>
+}
+
 function BuildPanel({game,type,setType,selected,act}){
+  const [features,setFeatures]=useState([])
   const used=game.sites.find(v=>v.id===selected)
-  const b=selected===null?buildings[type]:plan(type,selected)
+  const b=plan(type,selected,features)
   const income=b.income+(type==='market'&&selected!==null?marketBonus(game,selected):0)
-  const action={kind:'build',type,id:selected}
+  const action={kind:'build',type,id:selected,features:b.features}
   const blocked=selected===null?'Select an empty lot':limit(game,action)
+  const shelter=type==='shelter'
   return <><div className="dc-tools">{Object.entries(buildings).map(([key,item])=>{
     const Icon=icons[key]
-    return <button key={key} aria-pressed={key===type} onClick={()=>setType(key)}><i style={{background:item.color}}><Icon size={20}/></i><span><b>{item.name}</b><small>From {cash(item.cost)} · {item.months} mo</small></span></button>
+    return <button key={key} aria-pressed={key===type} onClick={()=>setType(key)}><i style={{background:item.color}}><Icon size={20}/></i><span><b>{key==='shelter'?'Shelter':item.name}</b><small>From {cash(item.cost)} · {item.months} mo</small></span></button>
   })}</div>
-  {used ? <div className="dc-inspect"><small>LOT {lotName(selected)}</small><h3>{buildings[used.type].name}</h3><p>{used.ready>game.month?'Opens in '+(used.ready-game.month)+' months.':used.type==='homes'?used.occupied+' of '+plan(used.type,used.id).capacity+' homes occupied.':used.type==='shelter'?plan(used.type,used.id).capacity+' shelter beds.':'Open market · '+cash(plan('market',used.id).income+marketBonus(game,used.id))+' income per month.'}</p><p>Choose an empty lot to build.</p></div> :
+  {used ? <SiteDetails game={game} site={used}/> :
     <div className="dc-inspect"><small>{selected===null?'PROJECT PREVIEW':'LOT '+lotName(selected)+' · '+(tiles[selected].transit?'TRANSIT FRONTAGE':'STANDARD LOT')}</small>
-      <h3>{b.name}</h3><p>{purpose[type]}</p><p className="dc-spec">{type==='shelter'?b.capacity+' beds · Staff help residents find homes.':type==='homes'?b.capacity+' permanent homes. Up to 4 move-ins a month.':'+$3k per adjoining occupied apartment building, up to $6k.'}</p>
+      <h3>{b.name}{shelter && ' · '+b.capacity+' beds'}</h3><p>{purpose[type]}</p>
+      {shelter ? <ShelterOptions game={game} features={features} setFeatures={setFeatures}/>
+        : <p className="dc-spec">{type==='homes'?b.capacity+' permanent homes. Up to 4 move-ins a month.':'+$3k per adjoining occupied apartment building, up to $6k.'}</p>}
       <div className="dc-facts"><span>Opens in <b>{b.months-(type==='homes'&&game.fastHomes?1:0)} mo</b></span><span>Income <b>+{cash(income)}/mo</b></span><span>Upkeep <b>{cash(b.upkeep)}/mo</b></span></div>
-      <button className="dc-primary" disabled={!!blocked} onClick={()=>act(action)}>{blocked || 'Build for '+cash(b.cost)}</button>
+      <button className="dc-primary" disabled={!!blocked} onClick={()=>{act(action);setFeatures([])}}>{blocked ? (selected===null?'From ':'')+cash(b.cost)+' · '+blocked : 'Build for '+cash(b.cost)}</button>
     </div>}</>
 }
 export default function NeighborhoodGame(props){

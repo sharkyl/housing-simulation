@@ -28,11 +28,11 @@ function advice(game, book, next) {
   if (game.teams.some(team => team.type === 'work') && !game.sites.some(site => site.type === 'market'))
     return 'A market gives trainees a place to work. Each team could help two more people a month.'
   if (book.outside && book.beds > book.sheltered && !game.teams.some(t=>t.type==='outreach'))
-    return 'Some neighbors can’t use a shared room. Send outreach through Programs or offer a permanent home.'
+    return 'Empty beds? Check residents’ needs. Try private rooms, pet-friendly beds or 24-hour access at your next shelter.'
   if (book.sheltered > 32)
     return 'More than 32 people are relying on shelter. Opening apartments could ease the strain on beds and approval.'
   if (game.month === 0 && game.sites.length === 1)
-    return 'The green lots cost $15k extra. A shelter there gets four more beds for the same monthly upkeep.'
+    return 'Try the shelter options to see who’d come indoors. Green lots add four beds for $15k more.'
   if (game.month === 1 && !game.teams.length)
     return 'Rent assistance takes two months to launch. Start early to help neighbors stay housed.'
   if (game.month === 3 && game.cash >= 32)

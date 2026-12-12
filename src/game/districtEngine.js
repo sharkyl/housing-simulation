@@ -1,4 +1,4 @@
-import { assignBeds, canMove, initialRoster, needsSupport, outreachList, VISITS_PER_TEAM } from './housingPaths.js'
+import { acceptsBed, assignBeds, canMove, initialRoster, needsSupport, outreachList, VISITS_PER_TEAM } from './housingPaths.js'
 import { newResident } from './residents.js'
 
 // Fictional district-scale game rules. Cash and monthly flows are in thousands of dollars.
@@ -7,6 +7,11 @@ export const buildings = {
   shelter: { name: 'Night shelter', cost: 55, months: 1, capacity: 12, income: 3, upkeep: 9, color: '#e79c62' },
   homes: { name: 'Apartments', cost: 100, months: 3, capacity: 12, income: 8, upkeep: 5, color: '#70a8a0' },
   market: { name: 'Market hall', cost: 72, months: 2, capacity: 0, income: 14, upkeep: 4, color: '#cf887e' },
+}
+export const shelterOptions = {
+  pets: {name:'Pet-friendly', cost:10, upkeep:1, benefit:'Keep pets with their people'},
+  private: {name:'Private rooms', cost:22, upkeep:3, benefit:'Offer privacy and secure storage'},
+  allDay: {name:'24-hour access', cost:16, upkeep:2, benefit:'Let night workers sleep by day'},
 }
 export const programs = {
   outreach: { name: 'Street outreach', cost: 16, months: 1, upkeep: 4, effect: `Visit up to ${VISITS_PER_TEAM} neighbors each month. Repeat visits build trust and help with applications.` },
@@ -19,10 +24,20 @@ export const tiles = grid.flatMap((row,y) => [...row].map((char,x) => ({
   transit: x === 2 || x === 4 || y === 2 || y === 4,
 })))
 export const lotName = id => String.fromCharCode(65 + tiles[id].y) + (tiles[id].x + 1)
-export function plan(type, id) {
-  const b = buildings[type], t = tiles[id]
-  const prime = t.transit
-  return { ...b, cost:b.cost + (prime ? 15 : 0), capacity:b.capacity + (prime && b.capacity ? 4 : 0), income:b.income + (prime && type === 'market' ? 4 : 0) }
+export function plan(type, id, requested = []) {
+  const b = buildings[type], prime = tiles[id]?.transit
+  const project = { ...b, cost:b.cost + (prime ? 15 : 0), capacity:b.capacity + (prime && b.capacity ? 4 : 0), income:b.income + (prime && type === 'market' ? 4 : 0) }
+  if (type === 'shelter') {
+    project.features = Object.keys(shelterOptions).filter(key => requested.includes(key))
+    for (const key of project.features) {
+      project.cost += shelterOptions[key].cost
+      project.upkeep += shelterOptions[key].upkeep
+    }
+    if (project.features.includes('allDay')) project.name = '24-hour shelter'
+    else if (project.features.includes('private')) project.name = 'Private-room shelter'
+    else if (project.features.includes('pets')) project.name = 'Pet-friendly shelter'
+  }
+  return project
 }
 export function marketBonus(s,id){
   const lot=tiles[id]
@@ -42,28 +57,43 @@ export const ballots = {
 }
 export const rentals = tiles.filter(t => t.kind === 'block')
 export function restoreDistrict(state) {
-  if (state.roster) return state
-  const {beds} = ledger(state)
-  return {...state, roster:initialRoster(state.need, state.moved, beds, true)}
+  if (state.roster?.every(p => 'shelterId' in p)) return state
+  const {shelters} = ledger(state)
+  if (!state.roster) return {...state, roster:initialRoster(state.need, state.moved, shelters, true)}
+  // Older terms tracked occupancy without recording which building was used.
+  const beds = shelters.flatMap(site => Array(site.beds).fill(site.id))
+  let index = 0
+  const roster = state.roster.map(p => {
+    if (!p.sheltered) return p
+    const shelterId = beds[index++]
+    return acceptsBed(p) ? p : {...p, legacyBed:true, shelterId}
+  })
+  return {...state, roster:assignBeds(roster, shelters)}
 }
 export function startDistrict() {
-  return { month:0, roster:initialRoster(34, 0, plan('shelter',29).capacity), cash:200, popularity:64, need:34, sites:[{id:29,type:'shelter',ready:0,occupied:0}],
+  const sites = [{id:29,type:'shelter',ready:0,occupied:0}]
+  const {shelters} = ledger({month:0, sites, teams:[], need:34})
+  return { month:0, roster:initialRoster(34, 0, shelters), cash:200, popularity:64, need:34, sites,
     teams:[], moved:0, prevented:0, ballot:null, winterUntil:0, fastHomes:false, jobs:false, county:false,
     approvalChange:0, report:'Two crews are ready. Pick a building, then choose its lot.', changes:[] }
 }
 export function ledger(s, month=s.month) {
-  let income=21, upkeep=0, beds=0, vacancies=0, markets=0
+  const shelters = []
+  let income=21, upkeep=0, vacancies=0, markets=0
   for(const site of s.sites.filter(v=>v.ready<=month)){
-    const b=plan(site.type,site.id)
+    const b=plan(site.type,site.id,site.features)
     income+=b.income; upkeep+=b.upkeep
-    if(site.type==='shelter') beds+=b.capacity
+    if(site.type==='shelter') shelters.push({id:site.id, beds:b.capacity, features:b.features})
     if(site.type==='homes') vacancies+=b.capacity-site.occupied
     if(site.type==='market'){ markets++; income+=marketBonus(s,site.id) }
   }
   for(const team of s.teams) if(team.ready<=month) upkeep+=programs[team.type].upkeep
-  beds=Math.max(0,beds+(month<=s.winterUntil && s.winterUntil>0 ? 12 : 0)-(s.county?6:0))
-  const sheltered = s.roster ? assignBeds(s.roster, beds).filter(p=>p.sheltered).length : Math.min(s.need,beds)
-  return {income,upkeep,net:income-upkeep,beds,vacancies,markets,sheltered,outside:s.need-sheltered}
+  if (month <= s.winterUntil && s.winterUntil > 0) shelters.push({id:'winter', beds:12, features:[]})
+  // The county reserves beds at the original district night shelter.
+  if (s.county) shelters[0].beds -= 6
+  const beds = shelters.reduce((total,site) => total + site.beds, 0)
+  const sheltered = s.roster ? assignBeds(s.roster, shelters).filter(p=>p.sheltered).length : Math.min(s.need,beds)
+  return {income,upkeep,net:income-upkeep,beds,shelters,vacancies,markets,sheltered,outside:s.need-sheltered}
 }
 export function limit(s,action) {
   if(s.month>=TERM || s.ballot) return 'Finish the council decision first.'
@@ -71,7 +101,7 @@ export function limit(s,action) {
   if(action.kind==='build'){
     if(!buildings[action.type] || tiles[action.id]?.kind!=='lot' || s.sites.some(v=>v.id===action.id)) return 'Choose an empty lot.'
     if(s.sites.filter(v=>v.ready>s.month).length>=2) return 'Both crews are building.'
-    if(s.cash<plan(action.type,action.id).cost) return 'Insufficient funds for this lot.'
+    if(s.cash<plan(action.type,action.id,action.features).cost) return 'Insufficient funds for this lot.'
   } else if(action.kind==='team'){
     if(!programs[action.type]) return 'Choose a program.'
     if(s.teams.length>=3) return 'All three outreach teams are assigned.'
@@ -125,7 +155,7 @@ export function districtTurn(s,a){
       case 'county': n.county=true; n.cash+=48; break
       case 'local': n.popularity=Math.min(100,s.popularity+3); break
     }
-    n.roster = assignBeds(n.roster, ledger(n).beds)
+    n.roster = assignBeds(n.roster, ledger(n).shelters)
     return n
   }
   if(s.ballot) return s
@@ -137,9 +167,9 @@ export function districtTurn(s,a){
   if(a.kind==='build' || a.kind==='team'){
     if(limit(s,a)) return s
     if(a.kind==='build'){
-      const b=plan(a.type,a.id), quick=a.type==='homes' && s.fastHomes
+      const b=plan(a.type,a.id,a.features), quick=a.type==='homes' && s.fastHomes
       const ready=s.month+b.months-(quick?1:0)
-      return {...s,cash:s.cash-b.cost,fastHomes:s.fastHomes&&!quick, sites:[...s.sites,{type:a.type,id:a.id,ready,occupied:0}],report:b.name+' on '+lotName(a.id)+' opens in '+(ready-s.month)+' mo.'}
+      return {...s,cash:s.cash-b.cost,fastHomes:s.fastHomes&&!quick, sites:[...s.sites,{type:a.type,id:a.id,ready,occupied:0,features:b.features}],report:b.name+' on '+lotName(a.id)+' opens in '+(ready-s.month)+' mo.'}
     }
     const p=programs[a.type]
     return {...s,cash:s.cash-p.cost,teams:[...s.teams,{type:a.type,ready:s.month+p.months}],report:p.name+' starts in '+p.months+(p.months===1?' month.':' months.')}
@@ -162,7 +192,7 @@ export function districtTurn(s,a){
     const origin = index % 2 ? null : rentals[(month + index / 2) % rentals.length].id
     return {id, origin, visits:0, sheltered:false, joined:month}
   })
-  const offered = assignBeds([...people,...arrivalsNow], book.beds)
+  const offered = assignBeds([...people,...arrivalsNow], book.shelters)
   const occupied = offered.filter(p=>p.sheltered).length
   const ready = offered.filter(canMove)
   let moved = Math.min(ready.length, 1 + Math.min(2,Math.floor(occupied/12)))
@@ -173,7 +203,7 @@ export function districtTurn(s,a){
     return {...site,occupied:site.occupied+count}
   })
   const housed = new Set(ready.slice(0,moved).map(p=>p.id))
-  const roster = assignBeds(offered.filter(p=>!housed.has(p.id)),book.beds)
+  const roster = assignBeds(offered.filter(p=>!housed.has(p.id)),book.shelters)
   const need = roster.length
   const sheltered = roster.filter(p=>p.sheltered).length
   const outside = need - sheltered
@@ -181,7 +211,7 @@ export function districtTurn(s,a){
   const shelterPressure = sheltered>32 ? 3 : 0
   const approval = (outside<=8?3:outside<=18?1:outside<=28?-1:-4)-shelterPressure+(cash<0?-4:0)
   const popularity = Math.min(100,Math.max(0,s.popularity+approval))
-  const opened = s.sites.filter(v=>v.ready===month).map(v=>buildings[v.type].name+' opened')
+  const opened = s.sites.filter(v=>v.ready===month).map(v=>plan(v.type,v.id,v.features).name+' opened')
   const priority = roster.some(p=>p.id===s.priority && needsSupport(p)) ? s.priority : null
   const gotBed = p => !p.sheltered && roster.some(r=>r.id===p.id && r.sheltered)
   const completedApplication = p => !canMove(p) && canMove({...p, visits:p.visits+1})
