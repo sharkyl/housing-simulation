@@ -91,7 +91,7 @@ export default function NeighborhoodGame(props){
     <div className="dc-layout"><section className="dc-board">
       <Advisor key={'advisor-'+termKey} game={game} book={book} next={next}/>
       <DistrictMap key={'map-'+termKey} paused={welcome} game={game} tool={type} outside={book.outside} selected={selected} onSelect={id=>{setSelected(id);setTab('build')}}/>
-      <div className="dc-legend"><span><Hammer size={14}/>{crews}/2 crews free</span><span><i/> Standard lot</span><span><i/> Transit lot</span><span className="dc-legend-hint">Transit: +$15k for more beds, homes or tax income.</span></div>
+      <div className="dc-legend"><span><Hammer size={14}/>{crews}/2 crews free</span><span><i/> Standard lot</span><span className="dc-transit"><i/> Transit lot</span><span className="dc-legend-hint">Transit: +$15k for more beds, homes or tax income.</span></div>
       <div className="dc-month"><div><small>{game.month?'MONTHLY DISPATCH':'FIRST MOVE'}</small><p role="status">{game.report}</p></div>
       {opening?.months>1 && <button className="dc-wait" onClick={()=>act({kind:'wait'})}>Wait {opening.months} months<small>{opening.reason}</small></button>}
       {!finished&&<button className="dc-primary" disabled={!!game.ballot} onClick={()=>act({kind:'advance'})}>Next month <ArrowRight size={16}/></button>}</div>
