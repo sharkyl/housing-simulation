@@ -184,7 +184,7 @@
   .dc-flash h3 { display:inline; font-size:18px; margin-left:10px; }
   .dc-flash small { font-size:11px; }
   .dc-flash p { margin-top:2px; }
-  .dc-panel { padding:var(--gap); overflow:auto; }
+  .dc-panel { --gap:clamp(6px, calc(4dvh - 22px), 12px); padding:var(--gap); overflow:auto; }
   .dc-tabs { margin-bottom:var(--gap); }
   .dc-tools { grid-template-columns:repeat(3, minmax(0,1fr)); gap:5px; }
   .dc-tools button { flex-direction:column; text-align:center; font-size:13px; padding:var(--gap) 2px; gap:4px; }
@@ -192,8 +192,8 @@
   .dc-tools button[aria-pressed=true] { box-shadow:inset 0 -3px #52796a; }
   .dc-inspect { padding-top:var(--gap); margin-top:var(--gap); }
   .dc-inspect p { font-size:13px; margin-top:2px; }
-  .dc-options { gap:clamp(4px, .8dvh, 8px); }
-  .dc-options label { padding:clamp(4px, calc(3dvh - 15px), 11px) 9px; }
+  .dc-options { gap:clamp(4px, calc(3dvh - 17px), 9px); }
+  .dc-options label { padding:clamp(4px, calc(5dvh - 31px), 12px) 9px; }
   .dc-options span { font-size:14px; }
   .dc-options em { font-size:13px; }
   .dc-facts { padding:var(--gap) 2px; }
