@@ -1,3 +1,6 @@
+import { assignBeds, canMove, initialRoster, needsSupport, outreachList, VISITS_PER_TEAM } from './housingPaths.js'
+import { newResident } from './residents.js'
+
 // Fictional district-scale game rules. Cash and monthly flows are in thousands of dollars.
 export const TERM = 18
 export const buildings = {
@@ -6,10 +9,11 @@ export const buildings = {
   market: { name: 'Market hall', cost: 72, months: 2, capacity: 0, income: 14, upkeep: 4, color: '#cf887e' },
 }
 export const programs = {
+  outreach: { name: 'Street outreach', cost: 16, months: 1, upkeep: 4, effect: `Visit up to ${VISITS_PER_TEAM} neighbors each month. Repeat visits build trust and help with applications.` },
   rent: { name: 'Rent assistance', cost: 18, months: 2, upkeep: 5, effect: 'Prevents up to 2 arrivals per month.' },
   work: { name: 'Workforce training', cost: 24, months: 4, upkeep: 4, effect: 'Prevents up to 3 arrivals per month with an open market, or 1 without.' },
 }
-const grid = ['pp.a..p','p..r..p','.a.r.a.','rrrrrrr','p..r..p','p..r..p','pp.r.pp']
+const grid = ['pp.r..p','a..r..p','.a.r.a.','rrrrrrr','p..r..p','p..r..a','pp.r.pp']
 export const tiles = grid.flatMap((row,y) => [...row].map((char,x) => ({
   x,y,id:y*7+x, kind: char === 'p' ? 'park' : char === 'r' || x===3 || y===3 ? 'road' : char === 'a' ? 'block' : 'lot',
   transit: x === 2 || x === 4 || y === 2 || y === 4,
@@ -36,8 +40,14 @@ export const ballots = {
   14:{ title:'The county needs beds',detail:'A neighboring district offers to share your shelter.',
     choices:[{label:'Share six beds',hint:'Receive $48k now. Reserve six beds for the county through election day.',cost:0,effect:'county'}, {label:'Keep beds local',hint:'Keep capacity and gain 3 popularity points.',cost:0,effect:'local'}] },
 }
+export const rentals = tiles.filter(t => t.kind === 'block')
+export function restoreDistrict(state) {
+  if (state.roster) return state
+  const {beds} = ledger(state)
+  return {...state, roster:initialRoster(state.need, state.moved, beds, true)}
+}
 export function startDistrict() {
-  return { month:0, cash:200, popularity:64, need:34, sites:[{id:29,type:'shelter',ready:0,occupied:0}],
+  return { month:0, roster:initialRoster(34, 0, plan('shelter',29).capacity), cash:200, popularity:64, need:34, sites:[{id:29,type:'shelter',ready:0,occupied:0}],
     teams:[], moved:0, prevented:0, ballot:null, winterUntil:0, fastHomes:false, jobs:false, county:false,
     approvalChange:0, report:'Two crews are ready. Pick a building, then choose its lot.', changes:[] }
 }
@@ -52,7 +62,8 @@ export function ledger(s, month=s.month) {
   }
   for(const team of s.teams) if(team.ready<=month) upkeep+=programs[team.type].upkeep
   beds=Math.max(0,beds+(month<=s.winterUntil && s.winterUntil>0 ? 12 : 0)-(s.county?6:0))
-  return {income,upkeep,net:income-upkeep,beds,vacancies,markets,outside:Math.max(0,s.need-beds)}
+  const sheltered = s.roster ? assignBeds(s.roster, beds).filter(p=>p.sheltered).length : Math.min(s.need,beds)
+  return {income,upkeep,net:income-upkeep,beds,vacancies,markets,sheltered,outside:s.need-sheltered}
 }
 export function limit(s,action) {
   if(s.month>=TERM || s.ballot) return 'Finish the council decision first.'
@@ -114,9 +125,15 @@ export function districtTurn(s,a){
       case 'county': n.county=true; n.cash+=48; break
       case 'local': n.popularity=Math.min(100,s.popularity+3); break
     }
+    n.roster = assignBeds(n.roster, ledger(n).beds)
     return n
   }
   if(s.ballot) return s
+  if(a.kind==='prioritize'){
+    const person = s.roster.find(p => p.id === a.id)
+    if(!person || !needsSupport(person) || !s.teams.some(t => t.type==='outreach') || s.cash<=0) return s
+    return {...s, priority:s.priority === a.id ? null : a.id}
+  }
   if(a.kind==='build' || a.kind==='team'){
     if(limit(s,a)) return s
     if(a.kind==='build'){
@@ -129,28 +146,58 @@ export function districtTurn(s,a){
   }
   if(a.kind==='release'){
     if(!s.teams[a.index] || s.cash<=0) return s
-    return {...s,teams:s.teams.filter((_,i)=>i!==a.index),report:'Team reassigned. Its operating cost and prevention effect end now.'}
+    const teams = s.teams.filter((_,i)=>i!==a.index)
+    return {...s,teams,priority:teams.some(t=>t.type==='outreach') ? s.priority : null,report:'Team reassigned. Its operating cost and prevention effect end now.'}
   }
   if(a.kind!=='advance') return s
   const month=s.month+1, book=ledger(s,month), demand=arrivals(month)
-  const strength=s.teams.filter(v=>v.ready<=month).reduce((n,t)=>n+(t.type==='rent'?2:(book.markets?3:1)+(s.jobs?1:0)),0)
+  const strength=s.teams.filter(v=>v.ready<=month && v.type!=='outreach').reduce((n,t)=>n+(t.type==='rent'?2:(book.markets?3:1)+(s.jobs?1:0)),0)
   // A portion of each month's need is beyond the reach of either prevention program.
   const prevented=Math.min(strength,demand-2)
-  let need=s.need+demand-prevented
-  const privateMoves=Math.min(need,1+Math.min(2,Math.floor(Math.min(need,book.beds)/12)))
-  need-=privateMoves
-  let moved=privateMoves
-  const sites=s.sites.map(v=>{
-    if(v.type!=='homes'||v.ready>month) return v
-    const placements=Math.min(4,plan(v.type,v.id).capacity-v.occupied,need)
-    need-=placements; moved+=placements
-    return {...v,occupied:v.occupied+placements}
+  const visits = outreachList(s.roster, s.teams, month, s.priority)
+  const visited = new Set(visits.map(p=>p.id))
+  const people = s.roster.map(p=>visited.has(p.id) ? {...p, visits:p.visits+1} : p)
+  const arrivalsNow = Array.from({length:demand-prevented}, (_,index) => {
+    const id = s.moved + s.need + index
+    const origin = index % 2 ? null : rentals[(month + index / 2) % rentals.length].id
+    return {id, origin, visits:0, sheltered:false, joined:month}
   })
-  const outside=Math.max(0,need-book.beds), cash=s.cash+book.net
-  const shelterPressure=Math.min(need,book.beds)>32 ? 3 : 0
-  const approval=(outside<=8?3:outside<=18?1:outside<=28?-1:-4)-shelterPressure+(cash<0?-4:0)
-  const opened=s.sites.filter(v=>v.ready===month).map(v=>buildings[v.type].name+' opened')
-  return {...s,month,cash,need,sites,approvalChange:approval,popularity:Math.min(100,Math.max(0,s.popularity+approval)),ballot:ballots[month]?month:null,
-    moved:s.moved+moved,prevented:s.prevented+prevented,changes:opened,
-    report:[...opened,demand-prevented+' arrived',prevented+' avoided losing housing',moved+' moved home'].join(' · ')}
+  const offered = assignBeds([...people,...arrivalsNow], book.beds)
+  const occupied = offered.filter(p=>p.sheltered).length
+  const ready = offered.filter(canMove)
+  let moved = Math.min(ready.length, 1 + Math.min(2,Math.floor(occupied/12)))
+  const sites = s.sites.map(site=>{
+    if(site.type!=='homes' || site.ready>month) return site
+    const count = Math.min(4,plan(site.type,site.id).capacity-site.occupied,ready.length-moved)
+    moved += count
+    return {...site,occupied:site.occupied+count}
+  })
+  const housed = new Set(ready.slice(0,moved).map(p=>p.id))
+  const roster = assignBeds(offered.filter(p=>!housed.has(p.id)),book.beds)
+  const need = roster.length
+  const sheltered = roster.filter(p=>p.sheltered).length
+  const outside = need - sheltered
+  const cash = s.cash + book.net
+  const shelterPressure = sheltered>32 ? 3 : 0
+  const approval = (outside<=8?3:outside<=18?1:outside<=28?-1:-4)-shelterPressure+(cash<0?-4:0)
+  const popularity = Math.min(100,Math.max(0,s.popularity+approval))
+  const opened = s.sites.filter(v=>v.ready===month).map(v=>buildings[v.type].name+' opened')
+  const priority = roster.some(p=>p.id===s.priority && needsSupport(p)) ? s.priority : null
+  const spotlight = visits.find(p=>housed.has(p.id)) ||
+    visits.find(p=>!p.sheltered && roster.some(r=>r.id===p.id && r.sheltered)) || visits[0]
+  let headline = opened.join(' · ') || (moved===1 ? 'One neighbor moved home' : moved+' neighbors moved home')
+  if (spotlight) {
+    const name = newResident(spotlight.id).name
+    const current = roster.find(p=>p.id===spotlight.id)
+    if (!current) headline = name+' moved home with outreach support'
+    else if (!spotlight.sheltered && current.sheltered) headline = name+' accepted a shelter bed'
+    else if (!opened.length) headline = 'Outreach checked in with '+name
+  }
+  const report = [arrivalsNow.length+' newly seeking help',prevented+' kept housing',moved+' moved home']
+  if (visits.length) report.push(visits.length+' outreach visits')
+  if (opened.length && headline!==opened.join(' · ')) report.unshift(...opened)
+  const news = {month, headline, summary:report.join(' · '), arrivals:arrivalsNow, local:arrivalsNow.filter(p=>p.origin!==null).length, visits:[...visited]}
+  return {...s,month,cash,need,sites,roster,priority,news,approvalChange:popularity-s.popularity,
+    popularity,ballot:ballots[month]?month:null,moved:s.moved+moved,prevented:s.prevented+prevented,
+    changes:opened,report:news.summary}
 }

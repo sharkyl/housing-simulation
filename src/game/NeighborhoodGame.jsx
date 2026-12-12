@@ -2,7 +2,7 @@ import React, { useEffect, useReducer, useState } from 'react'
 import { ArrowRight, BedDouble, Building2, Hammer, Heart, Landmark, Store, Users, Wallet } from 'lucide-react'
 import HomelessPolicyGame from './HomelessPolicyGame'
 import DistrictMap from './DistrictMap'
-import { arrivals, ballots, buildings, districtTurn, ledger, limit, lotName, nextOpening, marketBonus, plan, programs, startDistrict, TERM, tiles } from './districtEngine'
+import { arrivals, ballots, buildings, districtTurn, ledger, limit, lotName, nextOpening, restoreDistrict, marketBonus, plan, programs, startDistrict, TERM, tiles } from './districtEngine'
 import { Advisor, Welcome } from './DistrictGuide'
 import './neighborhood.css'
 
@@ -22,7 +22,7 @@ function loadDistrict(){
     const saved = JSON.parse(window.localStorage.getItem(saveKey))
     if(saved && Number.isInteger(saved.month) && saved.month >= 0 && saved.month <= TERM &&
        Number.isFinite(saved.cash) && Number.isFinite(saved.popularity) &&
-       Array.isArray(saved.sites) && Array.isArray(saved.teams)) return saved
+       Array.isArray(saved.sites) && Array.isArray(saved.teams)) return restoreDistrict(saved)
   } catch { /* Storage can be unavailable in private browsing. */ }
   return startDistrict()
 }
@@ -58,7 +58,20 @@ function BuildPanel({game,type,setType,selected,act}){
     </div>}</>
 }
 export default function NeighborhoodGame(props){
-  const [game,act]=useReducer(districtTurn,null,loadDistrict)
+  const [game,dispatch]=useReducer(districtTurn,null,loadDistrict)
+  const [seenMonth,setSeenMonth]=useState(game.month)
+  const flash = game.news && game.month !== seenMonth ? game.news : null
+  function act(action) {
+    setSeenMonth(action.kind === 'restart' ? 0 : game.month)
+    dispatch(action)
+  }
+  useEffect(() => {
+    if (!flash) return
+    const banner = document.querySelector('.dc-flash')
+    if (banner?.getBoundingClientRect().top < 0) banner.scrollIntoView({block:'start'})
+    const timer = window.setTimeout(()=>setSeenMonth(flash.month), 11000)
+    return () => window.clearTimeout(timer)
+  }, [flash])
   const [type,setType]=useState('shelter'),[tab,setTab]=useState('build'),[selected,setSelected]=useState(null)
   const [full,setFull]=useState(()=>new URLSearchParams(window.location.search).get('autostart')==='1')
   const [welcome, setWelcome] = useState(() => {
@@ -86,19 +99,23 @@ export default function NeighborhoodGame(props){
     <section className="dc-meters" aria-label="City dashboard">
       <div><Wallet/><span>Treasury<strong>{cash(game.cash)}</strong><small>{signed(next.net)} next month</small></span></div>
       <div><Heart/><span>Popularity<strong>{game.popularity}%</strong><small>{game.month>0 ? (game.approvalChange>0?'+':'')+game.approvalChange+' last month' : '55% to win'}</small><meter min="0" max="100" value={game.popularity} aria-label="Popularity"/></span></div>
-      <div><Users/><span>Sleeping outside<strong>{book.outside}</strong><small>{Math.min(game.need,book.beds)} in shelter</small></span></div>
+      <div><Users/><span>Sleeping outside<strong>{book.outside}</strong><small>{book.sheltered} in shelter · {book.beds-book.sheltered} open beds</small></span></div>
     </section>
     <div className="dc-layout"><section className="dc-board">
-      <Advisor key={'advisor-'+termKey} game={game} book={book} next={next}/>
-      <DistrictMap key={'map-'+termKey} paused={welcome} game={game} tool={type} outside={book.outside} selected={selected} onSelect={id=>{setSelected(id);setTab('build')}}/>
-      <div className="dc-legend"><span><Hammer size={14}/>{crews}/2 crews free</span><span><i/> Standard lot</span><span className="dc-transit"><i/> Transit lot</span><span className="dc-legend-hint">Transit: +$15k for more beds, homes or tax income.</span></div>
-      <div className="dc-month"><div><small>{game.month?'MONTHLY DISPATCH':'FIRST MOVE'}</small><p role="status">{game.report}</p></div>
+      {flash ? <section className="dc-flash" key={game.month} role="status">
+        <div><small>NEWSFLASH · {date(game.month)}</small><h3>{flash.headline}</h3><p>{flash.summary}</p></div>
+        <button onClick={()=>setSeenMonth(game.month)} aria-label="Dismiss newsflash">×</button>
+      </section> : null}
+      <Advisor hidden={!!flash} key={'advisor-'+termKey} game={game} book={book} next={next}/>
+      <DistrictMap key={'map-'+termKey} paused={welcome} game={game} tool={type} act={act} flash={flash} onPrograms={()=>{setTab('programs');document.querySelector('.dc-panel')?.scrollIntoView({block:'nearest'})}} selected={selected} onSelect={id=>{setSelected(id);setTab('build')}}/>
+      <div className="dc-legend"><span><Hammer size={14}/>{crews}/2 crews free</span><span><i/> Standard lot</span><span className="dc-transit"><i/> Transit lot</span><span className="dc-rental"><i/> Private rentals</span>{game.teams.some(t=>t.type==='outreach') && <span>▼ Outreach visit</span>}</div>
+      <div className="dc-month"><div><small>{game.month?'MONTHLY DISPATCH':'FIRST MOVE'}</small><p role="status">{flash && game.report===flash.summary ? (book.outside && book.beds>book.sheltered ? 'Open beds don’t suit everyone. Check residents’ needs.' : flash.local+' lost a rental here · '+(flash.arrivals.length-flash.local)+' came into the district') : game.report}</p></div>
       {opening?.months>1 && <button className="dc-wait" onClick={()=>act({kind:'wait'})}>Wait {opening.months} months<small>{opening.reason}</small></button>}
       {!finished&&<button className="dc-primary" disabled={!!game.ballot} onClick={()=>act({kind:'advance'})}>Next month <ArrowRight size={16}/></button>}</div>
       <details><summary>City books &amp; election rules</summary><p>Win the election with at least 55% popularity and a solvent treasury. Advance time when your orders are ready.</p>
         <p>Next month: {cash(next.income)} in taxes and grants, {cash(next.upkeep)} in operating costs. Buildings start earning and charging upkeep when they open.</p>
         <p>Popularity rises with 18 or fewer people outside and falls above 18. More than 32 people relying on shelter costs 3 points a month. Debt costs another 4 points per month and freezes new orders.</p>
-        <p>Each month, one resident finds a home elsewhere, plus one per 12 occupied shelter beds, up to two extra. Apartments provide permanent homes; occupied apartments stay occupied.</p>
+        <p>Outreach teams help with applications and shelter visits. Residents can move straight into housing. Each month, up to one person plus one per 12 occupied beds can find a home elsewhere, up to three in total.</p>
         {!finished && (confirmReset ? <p>Start over from January? <button onClick={restart}>Restart term</button> <button onClick={()=>setConfirmReset(false)}>Keep playing</button></p> : <p><button onClick={()=>setConfirmReset(true)}>Start over</button></p>)}
       </details>
     </section><aside className="dc-panel">

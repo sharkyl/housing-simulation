@@ -24,18 +24,26 @@ function Structure({type,building}){
   if(type==='homes') return <><House height={48} left="#7ab7aa" right="#458d86" roof="#e2e5cf"/><g transform="translate(1 -48)"><House size={8} height={4} windows={false} left="#9caeaa" right="#819791" roof="#becdc2"/></g></>
   if(type==='market') return <><House height={25} left="#df9b8a" right="#b86e63" roof="#f4c4ac"/><g transform="matrix(1 .47 0 1 -24 -10)">{[0,1,2,3,4].map(i=><rect key={i} x={i*5} width="5" height="5" fill={i%2?'#fcdfb5':'#a34d43'}/>)}</g></>
   if(type==='shelter') return <><House height={17} left="#ddad6a" right="#b48556" roof="#fad391"/><path d="M-24 -17l11 -15 35 14 -22 11Z" fill="#668694" stroke="#465e67"/></>
-  return <House size={19} height={34} left="#bac4bb" right="#90a5a1" roof="#e5dac2"/>
+  return <g>
+    <title>Private rental apartments</title>
+    <House size={21} height={39} left="#d69d85" right="#a97464" roof="#f6dbb9"/>
+    <path d="M-20 -25L0 -15 20 -25M-20 -14L0 -4 20 -14" fill="none" stroke="#ffdfbb" strokeWidth="1.7"/>
+    <path d="M1 9v-9l6 -3v9Z" fill="#405951"/>
+  </g>
 }
-export default function DistrictMap({game,selected,onSelect,outside,tool,paused}){
-  const residents = useResidents(game, outside, paused)
+export default function DistrictMap({game,selected,onSelect,tool,paused,act,onPrograms,flash}){
+  const residents = useResidents(game, paused, flash)
   return <>
     <header><h2>District map</h2>
-      {outside > 0 && <button className="dc-meet" onClick={()=>residents.onPick(residents.first)}>Meet residents</button>}
+      {game.roster.length > 0 && <button className="dc-meet" onClick={()=>residents.onPick((game.roster.find(p=>!p.sheltered) || game.roster[0]).id)}>Meet residents</button>}
     </header>
     <svg className="dc-map" viewBox="0 0 680 365" role="group" aria-label="Buildable district map">
     <defs><pattern id="dc-water" width="40" height="18" patternUnits="userSpaceOnUse"><path d="M4 10q3 2 7 0m16-6h4" fill="none" stroke="#ecf6eb" strokeWidth="1.5" opacity=".55"/></pattern></defs>
     <rect width="680" height="365" fill="#bad9d5"/><rect width="680" height="365" fill="url(#dc-water)"/>
     <path d="M39 185l301 140 301-140v10L340 336 39 196Z" fill="#859d8d"/>
+    <path d="M469 125L700 18" stroke="#678286" strokeWidth="17"/>
+    <path d="M469 125L700 18" stroke="#9aa9a8" strokeWidth="13"/>
+    <path d="M469 125L700 18" stroke="#ffedc5" strokeDasharray="6 6"/>
     {ordered.map(t=>{
       const site=game.sites.find(v=>v.id===t.id),lot=t.kind==='lot',picked=selected===t.id
       const accessible=lot?{role:'button',tabIndex:0,'aria-pressed':picked,'aria-label':lotName(t.id)+' '+(site?buildings[site.type].name:(t.transit?'Transit lot':'Standard lot')),onClick:()=>onSelect(t.id),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(t.id)}}}:{}
@@ -53,6 +61,6 @@ export default function DistrictMap({game,selected,onSelect,outside,tool,paused}
     })}
     <ResidentLayer {...residents}/>
   </svg>
-  <ResidentCard game={game} residents={residents}/>
+  <ResidentCard game={game} residents={residents} act={act} onPrograms={onPrograms}/>
   </>
 }

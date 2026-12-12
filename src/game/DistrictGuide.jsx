@@ -14,7 +14,7 @@ export function Welcome({ onClose }) {
     <Landmark size={28}/>
     <h2 id="district-welcome">Welcome to Bay District</h2>
     <p>You’re mayor for 18 months. Help neighbors find a home and keep the city solvent. You need <b>55% approval</b> to win another term.</p>
-    <p>Pick a building, choose a lot, then press <b>Next month</b>. Tap a person to see how their day is going.</p>
+    <p>Pick a building, choose a lot, then press <b>Next month</b>. Tap a neighbor to see what they need. Assign outreach in Programs to build trust.</p>
     <button className="dc-primary" onClick={onClose}>Explore the district</button>
   </dialog>
 }
@@ -27,7 +27,9 @@ function advice(game, book, next) {
   if (game.month >= TERM - 2) return 'Check the opening date before you spend. The election is almost here.'
   if (game.teams.some(team => team.type === 'work') && !game.sites.some(site => site.type === 'market'))
     return 'A market gives trainees a place to work. Each team could help two more people a month.'
-  if (Math.min(game.need, book.beds) > 32)
+  if (book.outside && book.beds > book.sheltered && !game.teams.some(t=>t.type==='outreach'))
+    return 'Some neighbors can’t use a shared room. Send outreach through Programs or offer a permanent home.'
+  if (book.sheltered > 32)
     return 'More than 32 people are relying on shelter. Opening apartments could ease the strain on beds and approval.'
   if (game.month === 0 && game.sites.length === 1)
     return 'The green lots cost $15k extra. A shelter there gets four more beds for the same monthly upkeep.'
@@ -42,10 +44,10 @@ function advice(game, book, next) {
   return null
 }
 
-export function Advisor({ game, book, next }) {
+export function Advisor({ game, book, next, hidden }) {
   const [dismissed, setDismissed] = useState([])
   const tip = advice(game, book, next)
-  if (!tip || dismissed.includes(tip) || game.ballot || game.month >= TERM) return null
+  if (hidden || !tip || dismissed.includes(tip) || game.ballot || game.month >= TERM) return null
   return <aside className="dc-tip">
     <MessageCircle size={17}/>
     <p><b>City advisor</b> · {tip}</p>
