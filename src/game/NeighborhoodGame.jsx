@@ -58,7 +58,8 @@ function BuildPanel({game,type,setType,selected,act}){
     </div>}</>
 }
 export default function NeighborhoodGame(props){
-  const [game,dispatch]=useReducer(districtTurn,null,loadDistrict)
+  const [practice] = useState(()=>new URLSearchParams(window.location.search).get('practice') === '1')
+  const [game,dispatch]=useReducer(districtTurn,null,practice ? startDistrict : loadDistrict)
   const [seenMonth,setSeenMonth]=useState(game.month)
   const flash = game.news && game.month !== seenMonth ? game.news : null
   function act(action) {
@@ -85,8 +86,9 @@ export default function NeighborhoodGame(props){
   const [termKey, setTermKey] = useState(0)
   const [confirmReset,setConfirmReset]=useState(false)
   useEffect(()=>{
+    if (practice) return
     try { window.localStorage.setItem(saveKey,JSON.stringify(game)) } catch { /* The current term still runs in memory. */ }
-  },[game])
+  },[game,practice])
   if(full) return <><button className="dc-back" onClick={()=>setFull(false)}>← Return to Bay District</button><HomelessPolicyGame {...props}/></>
   const book=ledger(game), next=ledger(game,game.month+1), finished=game.month===TERM, won=game.popularity>=55&&game.cash>=0
   const opening=nextOpening(game)
@@ -95,7 +97,7 @@ export default function NeighborhoodGame(props){
   return <main className="dc-game">
     {welcome && <Welcome onClose={closeWelcome}/>}
     <header className="dc-nav"><a href="/">← Housing Sim</a><button onClick={()=>setWelcome(true)}>How to play</button><button onClick={()=>setFull(true)}>Full policy simulator ↗</button></header>
-    <header className="dc-title"><div><small>CITY MANAGEMENT</small><h1>Bay District</h1></div><span>{date(game.month)}<small>{finished?'Election day':'Election in '+(TERM-game.month)+' mo'}</small></span></header>
+    <header className="dc-title"><div><small>{practice ? 'PRACTICE · UNSAVED' : 'CITY MANAGEMENT'}</small><h1>Bay District</h1></div><span>{date(game.month)}<small>{finished?'Election day':'Election in '+(TERM-game.month)+' mo'}</small></span></header>
     <section className="dc-meters" aria-label="City dashboard">
       <div><Wallet/><span>Treasury<strong>{cash(game.cash)}</strong><small>{signed(next.net)} next month</small></span></div>
       <div><Heart/><span>Popularity<strong>{game.popularity}%</strong><small>{game.month>0 ? (game.approvalChange>0?'+':'')+game.approvalChange+' last month' : '55% to win'}</small><meter min="0" max="100" value={game.popularity} aria-label="Popularity"/></span></div>
