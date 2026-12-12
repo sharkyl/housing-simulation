@@ -1,8 +1,8 @@
 import React from 'react'
 import { buildings, lotName, tiles } from './districtEngine'
 
+import { ResidentLayer, ResidentCard, useResidents } from './Residents.jsx'
 const diamond='0,-20 43,0 0,20 -43,0'
-const roads=tiles.filter(t=>t.kind==='road')
 const ordered=[...tiles].sort((a,b)=>a.x+a.y-b.x-b.y || a.x-b.x)
 function House({size=23,height=31,left='#bd7361',right='#a45c51',roof='#f2cbab',windows=true}){
   const w=size,h=height,d=w*.47
@@ -26,18 +26,13 @@ function Structure({type,building}){
   if(type==='shelter') return <><House height={17} left="#ddad6a" right="#b48556" roof="#fad391"/><path d="M-24 -17l11 -15 35 14 -22 11Z" fill="#668694" stroke="#465e67"/></>
   return <House size={19} height={34} left="#bac4bb" right="#90a5a1" roof="#e5dac2"/>
 }
-function Walkers({tile,count}){
-  const index=roads.findIndex(t=>t.id===tile.id)
-  return Array.from({length:count},(_,i)=>{
-    if(i*7%roads.length!==index) return null
-    const along=tile.x===3?-1:1, offset=(i%5-2)*2, k=(i*11%29)-14
-    return <g key={i} transform={`translate(${k} ${along*k*.46+offset})`} className="dc-walker">
-      <g><animateTransform attributeName="transform" type="translate" values={`-8 ${-along*4};8 ${along*4};-8 ${-along*4}`} dur={(4+i%4)+'s'} begin={-i+'s'} repeatCount="indefinite"/>
-      <path d="M-1 0v-2m2 2v-2" stroke="#384f52" strokeWidth="1.3"/><rect x="-1.8" y="-6" width="3.6" height="4.6" rx="1" fill={['#a65440','#476a96','#7c5269','#f2bd63'][i%4]}/><circle cy="-7.2" r="1.6" fill={i%2?'#aa765b':'#d2aa87'}/></g></g>
-  })
-}
-export default function DistrictMap({game,selected,onSelect,outside,tool}){
-  return <svg className="dc-map" viewBox="0 0 680 365" role="group" aria-label="Buildable district map">
+export default function DistrictMap({game,selected,onSelect,outside,tool,paused}){
+  const residents = useResidents(game, outside, paused)
+  return <>
+    <header><h2>District map</h2>
+      {outside > 0 && <button className="dc-meet" onClick={()=>residents.onPick(residents.first)}>Meet residents</button>}
+    </header>
+    <svg className="dc-map" viewBox="0 0 680 365" role="group" aria-label="Buildable district map">
     <defs><pattern id="dc-water" width="40" height="18" patternUnits="userSpaceOnUse"><path d="M4 10q3 2 7 0m16-6h4" fill="none" stroke="#ecf6eb" strokeWidth="1.5" opacity=".55"/></pattern></defs>
     <rect width="680" height="365" fill="#bad9d5"/><rect width="680" height="365" fill="url(#dc-water)"/>
     <path d="M39 185l301 140 301-140v10L340 336 39 196Z" fill="#859d8d"/>
@@ -46,7 +41,7 @@ export default function DistrictMap({game,selected,onSelect,outside,tool}){
       const accessible=lot?{role:'button',tabIndex:0,'aria-pressed':picked,'aria-label':lotName(t.id)+' '+(site?buildings[site.type].name:(t.transit?'Transit lot':'Standard lot')),onClick:()=>onSelect(t.id),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(t.id)}}}:{}
       return <g key={t.id} transform={`translate(${340+(t.x-t.y)*43} ${65+(t.x+t.y)*20})`} {...accessible} className={lot?'dc-lot':''}>
         <polygon className="dc-ground" points={diamond} fill={picked?'#f9db80':t.kind==='road'?'#849597':lot&&!site?(t.transit?'#d0d9ab':'#e1dfbd'):t.kind==='park'?'#a7c49b':'#c6c8ae'} stroke="#9fac9e" strokeWidth=".8"/>
-        {t.kind==='road' && <><path d={t.x===3?'M-21 10l42-20':'M-21 -10l42 20'} stroke="#e2d9bc" strokeDasharray="6 5"/><Walkers tile={t} count={outside}/></>}
+        {t.kind==='road' && <><path d={t.x===3?'M-21 10l42-20':'M-21 -10l42 20'} stroke="#e2d9bc" strokeDasharray="6 5"/></>}
         {t.kind==='park' && <><Tree x={-9} y={-3}/><Tree x={9} y={3}/></>}
         {t.kind==='block' && <Structure/>}
         {site && <Structure type={site.type} building={site.ready>game.month}/>}
@@ -56,5 +51,8 @@ export default function DistrictMap({game,selected,onSelect,outside,tool}){
         {picked && <polygon points={diamond} fill="none" stroke="#8a591c" strokeWidth="2.6" pointerEvents="none"/>}
       </g>
     })}
+    <ResidentLayer {...residents}/>
   </svg>
+  <ResidentCard game={game} residents={residents}/>
+  </>
 }

@@ -35,3 +35,65 @@
 
 .dc-month .dc-wait { padding:6px 12px; margin-left:auto; flex-shrink:0; }
 .dc-wait small { font-size:11px; letter-spacing:0; }
+
+.dc-welcome {
+  width:min(420px, calc(100% - 32px));
+  padding:28px;
+  border:1px solid var(--line);
+  border-radius:18px;
+  margin:auto;
+  color:var(--ink);
+  background:var(--paper);
+  box-shadow:0 16px 60px #122f3640;
+}
+.dc-welcome::backdrop { background:#122f36a6; }
+.dc-welcome h2 { font:bold 32px/1.05 Georgia,serif; margin:12px 0; }
+.dc-welcome p { margin:14px 0; line-height:1.55; }
+.dc-welcome button { margin-top:5px; width:100%; }
+.dc-board .dc-meet { padding:5px 10px; font-size:13px; color:#25574e; }
+.dc-tip,.dc-resident-card {
+  display:flex;
+  gap:10px;
+  align-items:center;
+  background:#f8ebca;
+  border-bottom:1px solid var(--line);
+  padding:9px 13px;
+  font-size:13px;
+}
+.dc-tip p,.dc-resident-card>div { flex:1; }
+.dc-tip button,.dc-resident-card button {
+  display:grid;
+  place-items:center;
+  width:30px;
+  height:30px;
+  background:transparent;
+  border-color:transparent;
+  padding:0;
+}
+.dc-resident-card { background:#e5efe6; }
+.dc-resident-card>svg { width:62px; background:#c3dacc; border-radius:10px; }
+.dc-resident-card small { display:block; color:#49665d; font-size:12px; }
+.dc-resident-card p { margin-top:2px; }
+.dc-inspect .dc-spec { color:var(--muted); font-size:12px; }
+.dc-person { cursor:pointer; }
+.dc-person:hover circle:first-child { fill:#fff1aa; }
+@media (prefers-reduced-motion:no-preference) {
+  .dc-stroll { animation:district-walk linear infinite; }
+  .dc-stride { transform-origin:0 -5px; animation:district-step .48s ease-in-out alternate infinite; }
+  .dc-other { animation-direction:alternate-reverse; }
+  .dc-meal { animation:district-eat 2.4s ease-in-out infinite; }
+  .dc-pitch { animation:district-tent 3.8s ease-out both; }
+}
+@keyframes district-walk {
+  0%,100% { transform:translate(0,0); }
+  25% { transform:translate(8px,var(--slope)); }
+  75% { transform:translate(-8px,calc(-1 * var(--slope))); }
+}
+@keyframes district-step { from { transform:rotate(-22deg); } to { transform:rotate(22deg); } }
+@keyframes district-eat { 40%,60% { transform:translate(-1px,-3px); } }
+@keyframes district-tent { from { transform:scaleY(.12); } to { transform:scaleY(1); } }
+@media(max-width:480px) {
+  .dc-resident-card { padding:8px; gap:3px; }
+  .dc-resident-card>svg { width:42px; margin-right:4px; }
+  .dc-nav { gap:5px; flex-wrap:wrap; }
+}
