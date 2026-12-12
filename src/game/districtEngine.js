@@ -142,7 +142,7 @@ export function districtTurn(s,a){
       return {...s,cash:s.cash-b.cost,fastHomes:s.fastHomes&&!quick, sites:[...s.sites,{type:a.type,id:a.id,ready,occupied:0}],report:b.name+' on '+lotName(a.id)+' opens in '+(ready-s.month)+' mo.'}
     }
     const p=programs[a.type]
-    return {...s,cash:s.cash-p.cost,teams:[...s.teams,{type:a.type,ready:s.month+p.months}],report:p.name+' starts in '+p.months+' months.'}
+    return {...s,cash:s.cash-p.cost,teams:[...s.teams,{type:a.type,ready:s.month+p.months}],report:p.name+' starts in '+p.months+(p.months===1?' month.':' months.')}
   }
   if(a.kind==='release'){
     if(!s.teams[a.index] || s.cash<=0) return s
@@ -183,14 +183,18 @@ export function districtTurn(s,a){
   const popularity = Math.min(100,Math.max(0,s.popularity+approval))
   const opened = s.sites.filter(v=>v.ready===month).map(v=>buildings[v.type].name+' opened')
   const priority = roster.some(p=>p.id===s.priority && needsSupport(p)) ? s.priority : null
-  const spotlight = visits.find(p=>housed.has(p.id)) ||
-    visits.find(p=>!p.sheltered && roster.some(r=>r.id===p.id && r.sheltered)) || visits[0]
+  const gotBed = p => !p.sheltered && roster.some(r=>r.id===p.id && r.sheltered)
+  const completedApplication = p => !canMove(p) && canMove({...p, visits:p.visits+1})
+  const milestone = p => housed.has(p.id) || gotBed(p) || completedApplication(p)
+  const spotlight = visits.find(p=>p.id===s.priority && milestone(p)) ||
+    visits.find(p=>housed.has(p.id)) || visits.find(gotBed) || visits.find(completedApplication) || visits[0]
   let headline = opened.join(' · ') || (moved===1 ? 'One neighbor moved home' : moved+' neighbors moved home')
   if (spotlight) {
     const name = newResident(spotlight.id).name
     const current = roster.find(p=>p.id===spotlight.id)
     if (!current) headline = name+' moved home with outreach support'
     else if (!spotlight.sheltered && current.sheltered) headline = name+' accepted a shelter bed'
+    else if (completedApplication(spotlight)) headline = name+' finished a housing application'
     else if (!opened.length) headline = 'Outreach checked in with '+name
   }
   const report = [arrivalsNow.length+' newly seeking help',prevented+' kept housing',moved+' moved home']
