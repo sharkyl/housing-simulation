@@ -8,9 +8,8 @@ import { journeys, pathMotion, route, streetPosition, stroll } from './streetMot
 // Keep all joints mounted. The hips lower before the upper body reclines,
 // and the reverse sequence lets someone sit up before taking a step.
 function Person({ person, wave=false }) {
-  const {activity, coat, skin, pace} = person
-  return <g className={'dc-figure pose-'+activity+(wave?' dc-wave':'')} strokeLinejoin="round" strokeLinecap="round"
-    style={{'--step':(.38/pace)+'s'}}>
+  const {activity, coat, skin} = person
+  return <g className={'dc-figure pose-'+activity+(wave?' dc-wave':'')} strokeLinejoin="round" strokeLinecap="round">
     <ellipse className="dc-shadow" rx="5" ry="1.65" fill="#253f42" opacity=".32"/>
     <rect className="dc-bedding" x="-9" y="-2" width="18" height="3" rx="1.5" fill="#fff0cd"/>
     <g className="dc-hips">
@@ -52,6 +51,7 @@ function StreetResident({ person, selected, onPick, visiting, trip, finish, paus
     const node=element.current
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const start=position.current || streetPosition(id)
+    node.style.setProperty('--stride','0deg')
     const rising=previous.current==='sleep'?1050:previous.current==='walk'?0:480
     previous.current=activity
     function place(point,opacity=1){
@@ -74,7 +74,8 @@ function StreetResident({ person, selected, onPick, visiting, trip, finish, paus
       return
     }
     const motion=pathMotion(points)
-    const duration=trip ? Math.min(7200,Math.max(1400,motion.length*14/pace)) : 4200/pace
+    const duration=trip ? Math.min(7200,Math.max(1400,motion.length*14/pace)) : Math.min(4300, 3600/pace)
+    const steps=Math.max(2,Math.round(motion.length/5))
     let elapsed=-(entering?trip.delay || 0:rising)
     let last=performance.now(), frame
     place(points[0],entering?0:1)
@@ -83,7 +84,13 @@ function StreetResident({ person, selected, onPick, visiting, trip, finish, paus
       last=now
       const t=Math.max(0,Math.min(1,elapsed/duration))
       const alpha=Math.min(1,entering?t*10:1,leaving?(1-t)*10:1)
-      if (!stopped.current) place(motion.at(t),alpha)
+      if (!stopped.current) {
+        // Fade the stride at both ends, and plant both feet while stationary.
+        const weight=Math.min(1,t*8,(1-t)*8)
+        const angle=weight*25*Math.sin(t*steps*Math.PI)
+        node.style.setProperty('--stride',angle+'deg')
+        place(motion.at(t),alpha)
+      }
       if (t<1) frame=requestAnimationFrame(step)
       else if (trip) finish(id,trip)
     }

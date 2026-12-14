@@ -57,7 +57,8 @@ function actionProps(label, activate) {
 
 export default function DistrictMap({game, residents, panel, tool, open, ticking, advance}) {
   const hall = () => open('hall')
-  const example = [32,2,14,8,36,40].find(id=>!game.sites.some(site=>site.id===id))
+  // The construction sign retires as soon as the player builds anywhere.
+  const example = game.sites.length===1 ? 32 : null
   return <svg className="dc-map" viewBox="0 -37 680 397" role="group" aria-label="Bay District. Choose a plot to build, a neighbor to meet, or the clock tower for City Hall.">
     <g onClick={hall}><Bay/></g>
     {ordered.map(t=>{
@@ -80,7 +81,7 @@ export default function DistrictMap({game, residents, panel, tool, open, ticking
           {Math.abs(t.x+t.y-6)===1 && <path d="M-13 6L13 -6" stroke="#fff8e3" strokeWidth="6" strokeDasharray="2 2"/>}
         </g>}
         {t.kind==='park' && !tower && <><Tree x={-9} y={-3}/><Tree x={10} y={4}/></>}
-        {lot&&!site && <Plot tile={t} sign={t.id===example}/>}
+        {lot&&!site && <Plot tile={t} sign={t.id===example && !picked}/>}
         {(site||rental||tower) && <ellipse cy="3" cx="4" rx="26" ry="9" fill="#4c6449" opacity=".23"/>}
         <g className="dc-model">
           {tower && <ClockTower month={game.month} ticking={ticking} advance={advance}/>}
