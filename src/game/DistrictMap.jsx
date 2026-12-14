@@ -55,8 +55,9 @@ function actionProps(label, activate) {
   }
 }
 
-export default function DistrictMap({game, residents, panel, tool, open}) {
+export default function DistrictMap({game, residents, panel, tool, open, ticking, advance}) {
   const hall = () => open('hall')
+  const example = [32,2,14,8,36,40].find(id=>!game.sites.some(site=>site.id===id))
   return <svg className="dc-map" viewBox="0 -37 680 397" role="group" aria-label="Bay District. Choose a plot to build, a neighbor to meet, or the clock tower for City Hall.">
     <g onClick={hall}><Bay/></g>
     {ordered.map(t=>{
@@ -64,7 +65,7 @@ export default function DistrictMap({game, residents, panel, tool, open}) {
       const lot=t.kind==='lot', tower=t.id===0, rental=t.kind==='block'
       const picked=lot && panel?.kind==='lot' && panel.id===t.id
       const building=site?.features?.length ? 'Shelter · '+site.features.map(key=>shelterOptions[key].name).join(' · ') : buildings[site?.type]?.name
-      const label = tower ? 'City Hall · Budget, programs and next month'
+      const label = tower ? 'City Hall · Pause time, manage programs or skip to next month'
         : rental ? 'Private rentals · Rent assistance and outreach'
         : site ? lotName(t.id)+' · '+building
         : lotName(t.id)+(t.transit?' Transit lot':' Standard lot')+' · Build here'
@@ -79,14 +80,14 @@ export default function DistrictMap({game, residents, panel, tool, open}) {
           {Math.abs(t.x+t.y-6)===1 && <path d="M-13 6L13 -6" stroke="#fff8e3" strokeWidth="6" strokeDasharray="2 2"/>}
         </g>}
         {t.kind==='park' && !tower && <><Tree x={-9} y={-3}/><Tree x={10} y={4}/></>}
-        {lot&&!site && <Plot tile={t}/>}
+        {lot&&!site && <Plot tile={t} sign={t.id===example}/>}
         {(site||rental||tower) && <ellipse cy="3" cx="4" rx="26" ry="9" fill="#4c6449" opacity=".23"/>}
         <g className="dc-model">
-          {tower && <ClockTower month={game.month}/>}
+          {tower && <ClockTower month={game.month} ticking={ticking} advance={advance}/>}
           {rental && <Structure/>}
           {site && <Structure type={site.type} features={site.features} building={site.ready>game.month}/>}
         </g>
-        {lot&&!site && <g className={picked?'dc-preview selected':'dc-preview'} pointerEvents="none">
+        {lot&&!site && <g className={picked?'dc-preview selected':t.id===example && !panel && !game.month?'dc-preview dc-example':'dc-preview'} pointerEvents="none">
           <Structure type={picked?tool:'shelter'}/>
         </g>}
         {props.role && <polygon className={picked?'dc-outline selected':'dc-outline'} points={diamond} pointerEvents="none"/>}

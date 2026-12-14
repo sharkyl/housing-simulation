@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 
 // Everything in the bay uses the same 43:20 projection as the district.
 function Sailboat({x,y,scale=1,color}) {
@@ -57,7 +57,49 @@ export function Bay(){
   </g>
 }
 
-export function ClockTower({month}){
+// Account only for visible map time. The same elapsed time drives the clock
+// face and the turn, so a pause can never put the two out of sync.
+const monthMs = 60000
+function useClock(month, ticking, advance) {
+  const elapsed = useRef(0)
+  const [turn, setTurn] = useState(0)
+  useLayoutEffect(()=>{
+    elapsed.current = 0
+    setTurn(0)
+  },[month])
+  useLayoutEffect(()=>{
+    if (!ticking) return
+    let last, timer
+    function update(){
+      if (document.hidden) return
+      const now = performance.now()
+      elapsed.current += now - last
+      last = now
+      if (elapsed.current >= monthMs) {
+        clearInterval(timer)
+        advance()
+      } else setTurn(elapsed.current / monthMs)
+    }
+    function visibility(){
+      clearInterval(timer)
+      if (!document.hidden) {
+        last = performance.now()
+        timer = window.setInterval(update, 200)
+      }
+    }
+    visibility()
+    document.addEventListener('visibilitychange',visibility)
+    return ()=>{
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange',visibility)
+    }
+  },[month,ticking,advance])
+  return turn
+}
+
+const names = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC']
+export function ClockTower({month,ticking,advance}){
+  const turn = useClock(month,ticking,advance)
   return <g stroke="#354e4b" strokeLinejoin="round" strokeWidth=".85">
     <path d="M-27 1L0 -12 27 1 0 14Z" fill="#e9d5b7"/>
     <path d="M-23 -24L0 -13V10L-23 0Z" fill="#fff0c9"/>
@@ -77,23 +119,32 @@ export function ClockTower({month}){
     <path d="M0 -71V-83" strokeWidth="1.4"/>
     <path d="M0 -83Q6 -86 15 -82L11 -79 15 -76Q7 -80 0 -76Z" fill="#df6041"/>
     <circle cy="-70" r="2.1" fill="#f8bf54"/>
-    <g className="dc-clock">
-      <circle cy="-39" r="10.7" fill="#ffc965" strokeWidth="1.2"/>
-      <circle cy="-39" r="8.8" fill="#fff9e0"/>
-      <path d="M0 -39V-46" strokeWidth="1.6"/>
-      <path d="M0 -39V-44" strokeWidth="2" transform={`rotate(${(month+2)*30} 0 -39)`}/>
-      <circle cy="-39" r="1.2" fill="#99462d"/>
+    <g className="dc-clock" transform="translate(0 -40)">
+      <circle r="14.5" fill="#faaf3d" stroke="#604129" strokeWidth="1.3"/>
+      <circle r="12.5" fill={turn>.85?'#ffdf8b':'#fffae5'}/>
+      {Array.from({length:12},(_,i)=><path key={i} d="M0 -11.4v1.6" transform={`rotate(${30*i})`}/>)}
+      <path d="M0 1V-7" strokeLinecap="round" strokeWidth="2.2" transform={`rotate(${(month+2+turn)*30})`}/>
+      <path className="dc-minute" d="M0 2V-10" stroke="#c14925" strokeLinecap="round" strokeWidth="1.5" transform={`rotate(${turn*360})`}/>
+      <circle r="1.4" fill="#a1452b"/>
+    </g>
+    <g key={month} className="dc-calendar">
+      <rect x="-12" y="-24" width="24" height="11" fill="#214c4a" stroke="#ffdc94" rx="1.6"/>
+      <text x="0" y="-15.8" textAnchor="middle" fontSize="7.6" fontWeight="800" fill="#fff5cf" stroke="none">{names[month%12]}</text>
     </g>
   </g>
 }
 
-export function Plot({tile}){
+export function Plot({tile,sign}){
   const color = tile.transit ? '#c5d886' : '#ecd197'
   return <g>
     <polygon points="0,-17 37,0 0,17 -37,0" fill={color} stroke="#9f9c69" strokeWidth=".65"/>
     <path d="M-22 -1l8 -4m18 16l7 -3m6 -12l4 2M-6 4l4 2" stroke="#817858" strokeLinecap="round" strokeWidth="1.4" opacity=".24"/>
     <path d="M-26 0l5 -2M0 -12l6 3M21 2l5 -2M-6 9l6 3" stroke="#fff6d3" strokeWidth="1.25" fill="none"/>
-    {(tile.id%3===2 || tile.id===8) && <g transform="translate(-8 -4)">
+    {sign ? <g className="dc-build-sign">
+      <path d="M-11 6V-8M11 6V-8" stroke="#805231" strokeWidth="2.3"/>
+      <rect x="-17" y="-13" width="34" height="13" rx="1.8" fill="#f9b345" stroke="#754522" strokeWidth="1"/>
+      <text y="-3.7" textAnchor="middle" fill="#493324" fontWeight="900" fontSize="8.3">BUILD</text>
+    </g> : (tile.id%3===2 || tile.id===8) && <g transform="translate(-8 -4)">
       <path d="M0 3v-10m9 14V-3" stroke="#735835" strokeWidth="1.7"/>
       <path d="M-2 -7L11 -1V3L-2 -3Z" fill="#fff8dc" stroke="#89563d" strokeWidth=".55"/>
       <path d="M0 -6l2 5m3 -3l2 5" stroke="#e16b39" strokeWidth="2"/>

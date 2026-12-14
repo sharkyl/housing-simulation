@@ -1,122 +1,149 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { activities, arrive, stepResident } from './residents.js'
 import { acceptsBed, canMove, histories, needsSupport, outreachList, profile } from './housingPaths.js'
-import { lotName, tiles, TERM } from './districtEngine'
+import { lotName, TERM } from './districtEngine'
+import { journeys, pathMotion, route, streetPosition, stroll } from './streetMotion.js'
 
-const roads = tiles.filter(tile => tile.kind === 'road')
-
-function Person({ person }) {
-  const { activity, coat, skin } = person
-  const sitting = ['sit', 'eat'].includes(activity)
-  const sleeping = activity === 'sleep'
-  return <g strokeLinejoin="round" strokeLinecap="round">
-    <ellipse cx="0" cy="0" rx={sleeping ? 9 : 5} ry="1.9" fill="#253f42" opacity=".32"/>
-    {sleeping ? <g>
-      <rect x="-7" y="-3.6" width="15" height="4" rx="1.8" fill="#f7e9ce"/>
-      <circle cx="-5" cy="-3" r="2.1" fill={skin}/>
-      <path d="M-3 -5Q4 -6 8 -3L8 0H-3Z" fill={coat}/>
-
-    </g> : <g>
-      {sitting ? <path d="M-1 -3L3 -3 4 0M-1 -2L-3 0" fill="none" stroke="#26394b" strokeWidth="1.9"/> :
-        <g stroke="#253b49" strokeWidth="1.6"><path className="dc-stride" d="M0 -5L-2 0"/><path className="dc-stride dc-other" d="M0 -5L2 0"/></g>}
-      <g transform={sitting ? 'translate(0 2)' : undefined}>
-        <rect x="-2.6" y="-10" width="5.2" height="6" rx="1.7" fill={coat}/>
-        <circle cy="-11.5" r="2.55" fill={skin}/>
-        <path d="M-2.5 -11Q-3 -15 1 -14.3Q3 -14 2.5 -12L-1 -12.6L-2 -11Z" fill="#3c3432"/>
-        <path d="M-1.4 -8L1 -5.5 3 -6" fill="none" stroke={skin} strokeWidth="1.25"/>
-        {activity === 'call' && <><path d="M0 -7L4 -8 2 -11" stroke={skin} strokeWidth="1.3" fill="none"/><rect x="1.7" y="-13" width="1.7" height="4" rx=".5" fill="#162f42"/></>}
-        {activity === 'eat' && <g className="dc-meal"><path d="M.5 -7h5q-2 5-5 0" fill="#fff4ce"/><ellipse cx="3" cy="-7" rx="2.5" ry=".8" fill="#f29d35"/></g>}
+// Keep all joints mounted. The hips lower before the upper body reclines,
+// and the reverse sequence lets someone sit up before taking a step.
+function Person({ person, wave=false }) {
+  const {activity, coat, skin, pace} = person
+  return <g className={'dc-figure pose-'+activity+(wave?' dc-wave':'')} strokeLinejoin="round" strokeLinecap="round"
+    style={{'--step':(.38/pace)+'s'}}>
+    <ellipse className="dc-shadow" rx="5" ry="1.65" fill="#253f42" opacity=".32"/>
+    <rect className="dc-bedding" x="-9" y="-2" width="18" height="3" rx="1.5" fill="#fff0cd"/>
+    <g className="dc-hips">
+      {[-1,1].map(side=><g key={side} className={side===1?'dc-leg front':'dc-leg back'}>
+        <g className="dc-stride" stroke="#26394b" strokeWidth="1.7">
+          <path d="M0 0V2.7"/>
+          <g className="dc-shin">
+            <path d="M0 2.7V5.1"/>
+            <path d="M0 5.1h1" stroke="#4d392f" strokeWidth="1.4"/>
+          </g>
+        </g>
+      </g>)}
+      <g className="dc-torso">
+        <rect x="-2.6" y="-5.5" width="5.2" height="6" rx="1.8" fill={coat}/>
+        <circle cy="-7" r="2.55" fill={skin}/>
+        <path d="M-2.5 -6.5Q-3 -10.5 1 -9.8Q3 -9.5 2.5 -7.5L-1 -8.1L-2 -6.5Z" fill="#3c3432"/>
+        <g className="dc-arm">
+          <path d="M0 -3.7L2.4 -2.5" stroke={coat} strokeWidth="2"/>
+          <path d="M2.4 -2.5L4.4 -3" stroke={skin} strokeWidth="1.4"/>
+          <rect className="dc-phone" x="4" y="-4" width="1.6" height="3.4" rx=".5" fill="#162f42"/>
+        </g>
+        <g className="dc-bowl"><path d="M1 -2h5q-2 5-5 0" fill="#fff4ce"/><ellipse cx="3.5" cy="-2" rx="2.5" ry=".8" fill="#f29d35"/></g>
       </g>
-    </g>}
+    </g>
+    <path className="dc-blanket" d="M-4 -5Q3 -7 8 -3L8 0H-4Z" fill={coat}/>
   </g>
 }
 
-function streetPosition(id) {
-  const tile = roads[(id * 7) % roads.length]
-  const slot = Math.floor(id / roads.length) % 12
-  // Spread the first residents across opposite sidewalks, then fill in between.
-  const u = [0.24, -0.24, 0][slot % 3]
-  const v = [-0.34, 0.34, -0.12, 0.12][slot % 4]
-  const x = tile.x + (tile.x === 3 ? v : u)
-  const y = tile.y + (tile.x === 3 ? u : v)
-  return {x:340+(x-y)*43, y:65+(x+y)*20+3, tile}
-}
+function StreetResident({ person, selected, onPick, visiting, trip, finish, paused, wave }) {
+  const { id, name, pace } = person
+  const activity=trip?'walk':person.activity
+  const leaving=trip && trip.to!==null
+  const element=useRef(null)
+  const position=useRef(null)
+  const stopped=useRef(paused)
+  const previous=useRef(activity)
+  useLayoutEffect(()=>{stopped.current=paused},[paused])
+  useLayoutEffect(()=>{
+    const node=element.current
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const start=position.current || streetPosition(id)
+    const rising=previous.current==='sleep'?1050:previous.current==='walk'?0:480
+    previous.current=activity
+    function place(point,opacity=1){
+      position.current=point
+      node.setAttribute('transform','translate('+point.x+' '+point.y+')')
+      node.style.opacity=opacity
+    }
+    if (!trip && (activity!=='walk' || reduced)) {
+      place(start)
+      return
+    }
+    // A second turn can redirect a neighbor already on the way indoors.
+    // In that case, continue from the last drawn frame, even if the roster
+    // now lists a building as the origin.
+    const entering=trip && trip.from!==null && !position.current
+    const points=trip ? route(id,entering?trip:{...trip,from:null},start) : [start,stroll(id,start)]
+    if (reduced) {
+      place(points.at(-1))
+      finish(id,trip)
+      return
+    }
+    const motion=pathMotion(points)
+    const duration=trip ? Math.min(7200,Math.max(1400,motion.length*14/pace)) : 4200/pace
+    let elapsed=-(entering?trip.delay || 0:rising)
+    let last=performance.now(), frame
+    place(points[0],entering?0:1)
+    function step(now){
+      if (!stopped.current && !document.hidden) elapsed+=Math.max(0,Math.min(80,now-last))
+      last=now
+      const t=Math.max(0,Math.min(1,elapsed/duration))
+      const alpha=Math.min(1,entering?t*10:1,leaving?(1-t)*10:1)
+      if (!stopped.current) place(motion.at(t),alpha)
+      if (t<1) frame=requestAnimationFrame(step)
+      else if (trip) finish(id,trip)
+    }
+    frame=requestAnimationFrame(step)
+    return ()=>cancelAnimationFrame(frame)
+  },[id,activity,trip,pace,finish])
 
-function StreetResident({ person, selected, onPick, visiting }) {
-  const { id, name, activity } = person
-  const {x,y,tile} = streetPosition(id)
-  return <g className="dc-person" transform={`translate(${x} ${y})`}
-    role="button" aria-label={name + ' · ' + activities[activity][0]} aria-pressed={selected}
-    tabIndex={0} onKeyDown={event=>{
+  const label = name+' · '+activities[activity][0]
+  const interaction = leaving ? {pointerEvents:'none','aria-hidden':true} : {
+    role:'button',tabIndex:0,'aria-label':label,'aria-pressed':selected,
+    onClick:()=>onPick(id),
+    onKeyDown:event=>{
       if (event.key==='Enter' || event.key===' ') {
         event.preventDefault()
         event.stopPropagation()
         onPick(id)
       }
-    }} onClick={() => onPick(id)}>
-    <g className={activity === 'walk' ? 'dc-stroll' : ''} style={{'--slope':tile.x === 3 ? '-4px' : '4px', animationDuration:(5/person.pace)+'s'}}>
-      <title>{name + ' · ' + activities[activity][0]}</title>
-      <circle cy="-6" r="9" fill={selected ? '#fff5b8' : 'transparent'} stroke={selected ? '#99681d' : 'none'}/>
-      {visiting && <g transform="translate(7 -2)">
-        <path d="M-2 0l1 -5h2l1 5" stroke="#253b49" strokeWidth="1.6" fill="none"/>
-        <rect x="-3" y="-11" width="6" height="7" rx="1.5" fill="#ffbb42" stroke="#694922" strokeWidth=".5"/>
-        <path d="M-3 -7H3" stroke="#fffce8" strokeWidth="1.3"/>
-        <circle cy="-12.5" r="2.4" fill="#915840"/>
-      </g>}
-      <Person person={person}/>
-    </g>
+    },
+  }
+  return <g className="dc-person" ref={element} {...interaction}>
+    <title>{label} · Meet this neighbor</title>
+    <circle cy="-6" r="10" fill={selected ? '#fff5b8' : 'transparent'} stroke={selected ? '#99681d' : 'none'}/>
+    {visiting && !trip && <g transform="translate(7 -2)">
+      <path d="M-2 0l1 -5h2l1 5" stroke="#253b49" strokeWidth="1.6" fill="none"/>
+      <rect x="-3" y="-11" width="6" height="7" rx="1.5" fill="#ffbb42" stroke="#694922" strokeWidth=".5"/>
+      <path d="M-3 -7H3" stroke="#fffce8" strokeWidth="1.3"/>
+      <circle cy="-12.5" r="2.4" fill="#915840"/>
+    </g>}
+    <Person person={trip?{...person,activity}:person} wave={wave}/>
   </g>
 }
 
-// The causeway and the rental entrances meet the same two streets.
-function Arrival({ entry, index, destination }) {
-  const block = tiles[entry.origin]
-  const start = block ? [340+(block.x-block.y)*43, 70+(block.x+block.y)*20] : [700, 18]
-  const corner = block ? [340+(block.x-3)*43, 65+(block.x+3)*20] : [469,125]
-  const end = streetPosition(entry.id)
-  const target = destination || [end.x,end.y]
-  const route = [start,corner,[340,185],target].map(point=>point.join(' ')).join(' L')
-  return <g pointerEvents="none" className="dc-arrival" style={{animationDelay:(index * 0.14)+'s'}}>
-    <animateMotion path={'M'+route} dur="3.8s" begin="indefinite" fill="freeze"
-      ref={node=>{if(node && !node.hasAttribute('data-started')){
-        node.setAttribute('data-started','true')
-        node.beginElementAt?.(index * 0.14)
-      }}}/>
-    <circle cy="-6" r="9" fill="#ffe39a" opacity=".8"/>
-    <Person person={{...arrive(entry.id),activity:'walk'}}/>
+export function ResidentLayer({ roster, selected, onPick, people, visits, trips, finish, paused, month }) {
+  const outside=roster.filter(p=>!p.sheltered).map(p=>p.id)
+  const ids=new Set([...outside,...Object.keys(trips).map(Number)])
+  const greeter=month===0?outside[0]:null
+  return <g className={paused?'dc-paused':''}>
+    {Array.from(ids,id=><StreetResident key={id} person={people[id] || arrive(id)} selected={id===selected}
+      visiting={visits.has(id)} onPick={onPick} trip={trips[id]} finish={finish}
+      paused={paused} wave={id===greeter}/>)}
   </g>
 }
 
-export function ResidentLayer({ roster, selected, onPick, people, arrivals, visits }) {
-  return <>
-    {roster.filter(p=>!p.sheltered && !arrivals.some(a=>a.id===p.id)).map(({id})=>
-      <StreetResident key={id} person={people[id] || arrive(id)} selected={id === selected}
-        visiting={visits.has(id)} onPick={onPick}/>)}
-    {arrivals.map((entry,index)=>{
-      const resident = roster.find(p=>p.id===entry.id)
-      const tile = tiles[resident?.shelterId]
-      const destination = resident?.sheltered && tile ? [340+(tile.x-tile.y)*43,70+(tile.x+tile.y)*20] : null
-      return <Arrival key={entry.id} entry={entry} index={index} destination={destination}/>
-    })}
-  </>
-}
-
-export function useResidents(game, paused, flash) {
+export function useResidents(game, paused) {
   const {roster, month} = game
-  const [people, setPeople] = useState({})
-  const [animatedMonth,setAnimatedMonth] = useState(month)
-  const entering = flash && flash.month !== animatedMonth
+  const [people,setPeople]=useState({})
+  const [scene,setScene]=useState(()=>journeys(null,game))
+  if (scene.roster!==roster) {
+    setScene(journeys(scene,game))
+    if (month<scene.month) setPeople({})
+  }
+  const finish=useCallback((id,trip)=>{
+    setScene(current=>{
+      if (current.trips[id]!==trip) return current
+      const trips={...current.trips}
+      delete trips[id]
+      return {...current,trips}
+    })
+  },[])
   useEffect(()=>{
-    if (!entering) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setAnimatedMonth(month)
-      return
-    }
-    const timer = window.setTimeout(()=>setAnimatedMonth(month), 3800 + 140 * flash.arrivals.length)
-    return ()=>window.clearTimeout(timer)
-  },[entering,month,flash])
-  useEffect(() => {
     if (paused || !roster.length) return
     const timer = window.setInterval(() => {
       if (document.hidden) return
@@ -130,7 +157,7 @@ export function useResidents(game, paused, flash) {
   }, [paused, roster])
   const upcoming = outreachList(roster,game.teams,month+1,game.priority)
   const visits = new Set(upcoming.map(p=>p.id))
-  return {roster,month,people,visits,arrivals:entering ? flash.arrivals : []}
+  return {...scene,people,visits,finish,paused}
 }
 
 export function ResidentCard({ game, residents, act, onPrograms }) {

@@ -196,9 +196,11 @@ export function districtTurn(s,a){
   const occupied = offered.filter(p=>p.sheltered).length
   const ready = offered.filter(canMove)
   let moved = Math.min(ready.length, 1 + Math.min(2,Math.floor(occupied/12)))
+  const homes = {}
   const sites = s.sites.map(site=>{
     if(site.type!=='homes' || site.ready>month) return site
     const count = Math.min(4,plan(site.type,site.id).capacity-site.occupied,ready.length-moved)
+    for (const person of ready.slice(moved,moved+count)) homes[person.id]=site.id
     moved += count
     return {...site,occupied:site.occupied+count}
   })
@@ -230,7 +232,7 @@ export function districtTurn(s,a){
   const report = [arrivalsNow.length+' newly seeking help',prevented+' kept housing',moved+' moved home']
   if (visits.length) report.push(visits.length+' outreach visits')
   if (opened.length && headline!==opened.join(' · ')) report.unshift(...opened)
-  const news = {month, headline, summary:report.join(' · '), arrivals:arrivalsNow, local:arrivalsNow.filter(p=>p.origin!==null).length, visits:[...visited]}
+  const news = {month, headline, homes, summary:report.join(' · '), arrivals:arrivalsNow, local:arrivalsNow.filter(p=>p.origin!==null).length, visits:[...visited]}
   return {...s,month,cash,need,sites,roster,priority,news,approvalChange:popularity-s.popularity,
     popularity,ballot:ballots[month]?month:null,moved:s.moved+moved,prevented:s.prevented+prevented,
     changes:opened,report:news.summary}

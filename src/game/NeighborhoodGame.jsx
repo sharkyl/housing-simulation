@@ -1,4 +1,4 @@
-import React, { useEffect, useReducer, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { ArrowRight, BedDouble, Building2, Clock, Heart, Landmark, Store, Users, Wallet, X } from 'lucide-react'
 import HomelessPolicyGame from './HomelessPolicyGame'
 import DistrictMap from './DistrictMap'
@@ -119,19 +119,21 @@ function Sheet({title, side, close, children}) {
   </dialog>
 }
 
-function CityHall({game,book,next,open,act}){
+function CityHall({game,book,next,open,act,automatic,toggle}){
   const tip=advice(game,book,next)
   const opening=nextOpening(game)
   const first=game.roster.find(p=>!p.sheltered) || game.roster[0]
   return <>
     <section className="dc-hall">
       <h3>Bay District · {TERM-game.month} months to election</h3>
-      <p>Help people find homes. Finish with 55% approval and enough money to pay the bills.</p>
+      <p>{automatic?'Paused while you choose. One minute on the map is one month.':'Time is paused. Choose Next month when you’re ready.'}</p>
+      <p>Find homes and finish with 55% approval and no debt.</p>
       <p>{book.sheltered} in shelter · {book.beds-book.sheltered} beds open · {arrivals(game.month+1)} at risk next month</p>
     </section>
     {tip && <p className="dc-tip"><b>Advisor</b> · {tip}</p>}
     <button className="dc-choice" onClick={()=>open('programs')}>Outreach &amp; prevention <ArrowRight size={16}/></button>
     {first && <button className="dc-choice" onClick={()=>open('person',first.id)}>Meet residents <ArrowRight size={16}/></button>}
+    <button className="dc-choice" onClick={toggle}>{automatic?'Pause automatic months':'Resume automatic months'} <Clock size={16}/></button>
     <button className="dc-choice" onClick={()=>open('guide')}>How to play &amp; city books <ArrowRight size={16}/></button>
     {opening?.months>1 && <button className="dc-choice" onClick={()=>act({kind:'wait'})}>Wait {opening.months} months · {opening.reason}</button>}
   </>
@@ -142,7 +144,7 @@ function Guide({next,restart,showFull}){
   return <section className="dc-guide">
     <p><b>Choose a plot</b> to build. Green lots cost $15k more and add four beds or homes, or $4k in monthly market income.</p>
     <p><b>Meet a neighbor</b> to learn what would help. Tap a rental building to send outreach or help people stay housed.</p>
-    <p><b>Tap the clock tower</b> or the bay to check your budget and advance a month. You have 18 months to win 55% approval without going into debt.</p>
+    <p><b>Tap the clock tower</b> to pause, check your budget or skip ahead. Each turn of the long hand takes one minute and starts a new month. Time stops while you make decisions or leave this tab. You have 18 months to win 55% approval without going into debt.</p>
     <details><summary>City books &amp; election rules</summary>
       <p>Next month brings in {cash(next.income)} and costs {cash(next.upkeep)}. Buildings start earning and charging upkeep when they open.</p>
       <p>Popularity rises with 18 or fewer people outside and falls above 18. More than 32 people in shelter costs 3 points a month. Debt costs 4 points and freezes new orders.</p>
@@ -164,13 +166,30 @@ export default function NeighborhoodGame(props){
   const [game,dispatch]=useReducer(districtTurn,null,practice ? startDistrict : loadDistrict)
   const [panel,setPanel]=useState(null)
   const [type,setType]=useState('shelter')
+  const [automatic,setAutomatic]=useState(()=>{
+    try { return practice || window.localStorage.getItem('bay-district-clock') !== 'manual' }
+    catch { return true }
+  })
+  function toggle(){
+    setAutomatic(!automatic)
+    if (!practice) {
+      try { window.localStorage.setItem('bay-district-clock',automatic?'manual':'auto') }
+      catch { /* The setting still applies to this session. */ }
+    }
+  }
   const [notice,setNotice]=useState(null)
   const [full,setFull]=useState(()=>new URLSearchParams(window.location.search).get('autostart')==='1')
   const finished=game.month===TERM
   const decision=game.ballot?'council':finished?'results':null
   const flash=notice?.monthly ? game.news : null
   const kind=panel?.kind || (notice?.monthly && decision)
-  const residents=useResidents(game, !!kind || full, flash)
+  const paused=!!kind || full || !!decision
+  const residents=useResidents(game, !!kind || full)
+  const advance=useCallback(()=>{
+    dispatch({kind:'advance'})
+    setNotice({monthly:true})
+  },[])
+  const [book,next]=useMemo(()=>[ledger(game),ledger(game,game.month+1)],[game])
   function open(view,id) {
     setNotice(null)
     setPanel({kind:decision || view,id})
@@ -217,14 +236,13 @@ export default function NeighborhoodGame(props){
   const title=lot ? lotName(lot.id)+' · '+(site?'Site details':lot.transit?'Transit lot':'Standard lot') :
     {hall:'City Hall',programs:'Programs',person:'Meet your neighbors',council:'Council vote',results:'Election day',guide:'How to play'}[kind]
   const side=lot ? (lot.x>lot.y?'dc-left':'dc-right') : ''
-  const book=ledger(game), next=ledger(game,game.month+1)
   const crews=2-game.sites.filter(s=>s.ready>game.month).length
   const restart=()=>act({kind:'restart'})
   return <main className="dc-game" aria-label={practice?'Bay District practice · unsaved':'Bay District'}>
-    <DistrictMap game={game} residents={people} panel={panel} tool={type} open={open}/>
+    <DistrictMap game={game} residents={people} panel={panel} tool={type} open={open} ticking={automatic && !paused} advance={advance}/>
     {notice && !kind && <aside className="dc-flash" role="status" onClick={close}>
       {flash ? <><Headlines news={flash}/><p>{book.outside} outside · {cash(game.cash)} left · {game.popularity}% approval</p></>
-        : <><b>{game.report}</b><p>Tap the clock tower for City Hall and next month.</p></>}
+        : <><b>{game.report}</b><p>{automatic?'Time is running. Tap the clock tower to pause or skip ahead.':'Tap the clock tower to advance a month.'}</p></>}
     </aside>}
     {kind && <Sheet key={kind} title={title} side={side} close={close}>
       <div className="dc-stats">
@@ -232,7 +250,7 @@ export default function NeighborhoodGame(props){
       </div>
       <div className="dc-date"><span>{date(game.month)}{practice?' · Practice':''}</span>
         <span>{signed(next.net)} next month{lot&&!site?' · '+crews+'/2 crews free':''}</span></div>
-      {kind==='hall' && <CityHall game={game} book={book} next={next} open={open} act={act}/>}
+      {kind==='hall' && <CityHall game={game} book={book} next={next} open={open} act={act} automatic={automatic} toggle={toggle}/>}
       {kind==='lot' && <BuildPanel game={game} type={type} setType={setType} selected={lot.id} act={act} open={open}/>}
       {kind==='programs' && <TeamPanel game={game} act={act}/>}
       {kind==='person' && <ResidentCard game={game} residents={people} act={act} onPrograms={()=>open('programs')}/>}

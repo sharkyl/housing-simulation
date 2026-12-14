@@ -27,23 +27,54 @@
   .dc-bob { animation:dc-bob 4.5s ease-in-out infinite; }
   @keyframes dc-bob { 50% {transform:translateY(-1.5px) rotate(-2deg)} }
 }
+/* The resting pose, including the hands and feet, shares a hip pivot. */
+.dc-hips { transform:translateY(-5.1px); }
+.dc-leg.front { transform:rotate(-19deg); }
+.dc-leg.back { transform:rotate(19deg); }
+.dc-shin { transform-origin:0 2.7px; }
+.dc-arm { transform-origin:0 -3.7px; transform:rotate(54deg); }
+.dc-bedding,.dc-blanket,.dc-phone,.dc-bowl { opacity:0; }
+.pose-call .dc-arm { transform:rotate(-60deg); }
+.pose-call .dc-phone,.pose-eat .dc-bowl { opacity:1; }
+.pose-eat .dc-arm,.pose-sit .dc-arm { transform:rotate(10deg); }
+.dc-figure:is(.pose-eat,.pose-sit,.pose-sleep) .dc-hips { transform:translate(-1px,-2.8px); }
+.dc-figure:is(.pose-eat,.pose-sit) .front { transform:rotate(-74deg); }
+.dc-figure:is(.pose-eat,.pose-sit) .back { transform:rotate(-51deg); }
+.dc-figure:is(.pose-eat,.pose-sit) .dc-shin { transform:rotate(59deg); }
+.pose-sleep .dc-leg { transform:rotate(-89deg); }
+.pose-sleep .dc-torso { transform:rotate(-86deg); }
+.pose-sleep .dc-arm { transform:rotate(100deg); }
+.pose-sleep .dc-blanket,.pose-sleep .dc-bedding { opacity:1; }
+.pose-sleep .dc-shadow { transform:scaleX(1.9); }
 @media (prefers-reduced-motion:no-preference) {
-  .dc-stroll { animation:district-walk linear infinite; }
-  .dc-stride { transform-origin:0 -5px; animation:district-step .48s ease-in-out alternate infinite; }
-  .dc-other { animation-direction:alternate-reverse; }
-  .dc-meal { animation:district-eat 2.4s ease-in-out infinite; }
+  .dc-hips,.dc-leg,.dc-shin,.dc-torso,.dc-arm,.dc-shadow { transition:transform .48s ease-in-out; }
+  .pose-sleep .dc-torso { transition-duration:.65s; transition-delay:.32s; }
+  .dc-figure:not(.pose-sleep) .dc-hips { transition-delay:.17s; }
+  .dc-bedding,.dc-blanket,.dc-phone,.dc-bowl { transition:opacity .3s; }
+  .pose-sleep .dc-blanket { transition-delay:.72s; }
+  .pose-call .dc-phone,.pose-eat .dc-bowl { transition-delay:.2s; }
+  .pose-walk .dc-stride { animation:dc-step var(--step) ease-in-out alternate infinite; }
+  .pose-walk .back .dc-stride { animation-direction:alternate-reverse; }
+  .pose-eat .dc-bowl { animation:dc-eat 2.4s ease-in-out infinite; }
+  .dc-wave:not(.pose-sleep,.pose-call) .dc-arm { animation:dc-hello 2.2s .6s 1; }
+  .dc-paused * { animation-play-state:paused !important; }
+  .dc-clock { animation:dc-glint 5s ease-in-out infinite; }
+  .dc-calendar { transform-origin:0 -24px; animation:dc-flip .55s ease-out; }
+  .dc-build-sign { animation:dc-lift 3.8s ease-in-out infinite; }
+  .dc-place:not(:hover,:focus-visible) .dc-example { animation:dc-plan 9s 1.4s 2; }
+  @keyframes dc-hello {
+    0%,100% { transform:rotate(10deg); }
+    32%,60% { transform:rotate(-83deg); }
+    44%,75% { transform:rotate(-46deg); }
+  }
+  @keyframes dc-plan { 0%,28%,100% { opacity:0; } 9%,19% { opacity:.64; } }
+  @keyframes dc-lift { 12% { transform:translateY(-2px); } 0%,25%,100% { transform:none; } }
+  @keyframes dc-glint { 0%,25%,100% { filter:none; } 12% { filter:drop-shadow(0 0 4px #fff1a9); } }
+  @keyframes dc-flip { from { transform:scaleY(.1); } }
+  @keyframes dc-step { from { transform:rotate(-19deg); } to { transform:rotate(19deg); } }
+  @keyframes dc-eat { 40%,60% { transform:translate(-.8px,-2px); } }
 }
-@keyframes district-walk {
-  0%,100% { transform:translate(0,0); }
-  25% { transform:translate(8px,var(--slope)); }
-  75% { transform:translate(-8px,calc(-1 * var(--slope))); }
-}
-@keyframes district-step { from { transform:rotate(-22deg); } to { transform:rotate(22deg); } }
-@keyframes district-eat { 40%,60% { transform:translate(-1px,-3px); } }
-.dc-arrival { opacity:0; animation:district-appear .12s ease-out forwards; }
-@keyframes district-appear { to { opacity:1; } }
 @media(prefers-reduced-motion:reduce) {
-  .dc-arrival { display:none; }
   .dc-model,.dc-preview { transition:none; }
 }
 
@@ -154,4 +185,10 @@
   .dc-stats svg { display:none; }
   .dc-options span { font-size:13px; }
   .dc-sheet footer button { padding-inline:4px; }
+}
+
+@media(max-height:720px) {
+  .dc-hall p { margin:5px 0; font-size:13px; }
+  .dc-sheet .dc-tip { margin:6px 0; padding:7px 9px; }
+  .dc-sheet .dc-choice { padding-block:6px; margin-bottom:5px; }
 }
