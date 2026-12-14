@@ -74,9 +74,9 @@ function useClock(month, ticking, advance, onLight, sunset) {
     setTurn(0)
   },[month])
   useLayoutEffect(()=>{
-    if(sunset===month) {
-      elapsed.current=monthMs*.48
-      setTurn(.48)
+    if(sunset?.month===month) {
+      elapsed.current=monthMs*sunset.turn
+      setTurn(sunset.turn)
     }
   },[sunset,month])
   const phase=lightAt(turn)

@@ -165,6 +165,22 @@ export function destination(person, options, taken, occupied=new Set()) {
   return {...sidewalks[seed%sidewalks.length],point:streetPosition(seed)}
 }
 
+// Only count people who have actually met, not walkers with reservations.
+export function companions(people,trips) {
+  const groups=new Map(), friends=new Map()
+  for(const p of Object.values(people)){
+    if(!p.stop || p.walking || trips[p.id] || p.social==='quiet' || !['sit','walk'].includes(p.activity)) continue
+    const group=groups.get(p.stop.tile) || []
+    group.push(p)
+    groups.set(p.stop.tile,group)
+  }
+  for(const group of groups.values()) for(const p of group){
+    const other=group.find(neighbor=>neighbor!==p)
+    if(other) friends.set(p.id,other.stop.point.x-p.stop.point.x)
+  }
+  return friends
+}
+
 // A need stays pending during the walk. Eating, resting and other activity
 // clocks only run after arrival. Reserve seats for people already en route.
 export function routines(previous,game,trips,initial=false,evening=false) {
@@ -172,6 +188,7 @@ export function routines(previous,game,trips,initial=false,evening=false) {
   const outside=game.roster.filter(p=>!(evening && p.sheltered) && !trips[p.id])
   const taken=new Set(outside.map(({id})=>previous[id]?.stop?.key))
   const occupied=new Set(outside.map(({id})=>previous[id]?.stop?.tile))
+  const friends=evening?null:companions(previous,trips)
   const spots=evening?nightStops(game):[]
   const sleeping=evening?outside.map(p=>previous[p.id]).filter(p=>p?.overnight).map(p=>p.stop):[]
   for (const {id,visits,sheltered} of game.roster) {
@@ -204,7 +221,7 @@ export function routines(previous,game,trips,initial=false,evening=false) {
       next[id]=prior
       continue
     }
-    const person=prior?stepResident(prior,visits>0):arrive(id)
+    const person=prior?stepResident(prior,visits>0,friends.has(id)):arrive(id)
     if (!prior || prior.remaining<=1) {
       const stop=destination(person,options,taken,occupied)
       taken.add(stop.key)

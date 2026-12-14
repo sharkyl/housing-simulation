@@ -131,7 +131,7 @@ function CityHall({game,book,next,open,act,automatic,toggle,watch,phase,tipActio
       <p>{book.sheltered} beds reserved · {book.beds-book.sheltered} beds open · {arrivals(game.month+1)} at risk next month</p>
     </section>
     {tip && (tipAction?.text===tip && tipAction.view!=='hall' ? <button className="dc-choice dc-tip" onClick={tipAction.follow}>Advisor · {tip} <ArrowRight size={16}/></button> : <p className="dc-tip"><b>Advisor</b> · {tip}</p>)}
-    {phase==='day' && <button className="dc-choice" onClick={watch}>Skip to sunset <Moon size={16}/></button>}
+    {phase==='day' && <button className="dc-choice" onClick={watch}>{automatic?'Skip to sunset':'See tonight'} <Moon size={16}/></button>}
     <button className="dc-choice" onClick={()=>open('programs')}>Outreach &amp; prevention <ArrowRight size={16}/></button>
     {first && <button className="dc-choice" onClick={()=>open('person',first.id)}>Meet residents <ArrowRight size={16}/></button>}
     <button className="dc-choice" onClick={toggle}>{automatic?'Pause automatic months':'Resume automatic months'} <Clock size={16}/></button>
@@ -155,7 +155,7 @@ function Guide({next,restart,showFull}){
       <p>These are fictional adults. Each group of 100 reflects selected California survey results. In the survey, 4% were 18–24, 44% were 50 or older, 69% were cisgender men, 30% cisgender women and 1% transgender, nonbinary or gender nonconforming.</p>
       <p>66% reported current mental health symptoms and 24% reported current problems related to substance use. These can overlap. No diagnosis or treatment is required for housing.</p>
       <p>We shuffle these traits independently. Personal routines, feelings, costs and approval scores are game rules. The district doesn’t predict local outcomes.</p>
-      <p><a href="https://homelessness.ucsf.edu/sites/default/files/2026-04/CASPEH_Report_62023_v4.pdf" target="_blank" rel="noreferrer">UCSF California study ↗</a> · <a href="https://homelessness.ucsf.edu/BehavioralHealth" target="_blank" rel="noreferrer">Behavioral health findings ↗</a></p>
+      <p><a href="https://homelessness.ucsf.edu/our-impact/studies/california-statewide-study-people-experiencing-homelessness" target="_blank" rel="noreferrer">UCSF California study ↗</a> · <a href="https://homelessness.ucsf.edu/BehavioralHealth" target="_blank" rel="noreferrer">Behavioral health findings ↗</a></p>
       <p><a href="https://www.usich.gov/federal-strategic-plan/improve-effectiveness-homelessness-response-systems" target="_blank" rel="noreferrer">USICH shelter and outreach guidance ↗</a> · <a href="https://sites.nd.edu/james-sullivan/files/2023/04/SCC_homelessness_prevention-8-1.pdf" target="_blank" rel="noreferrer">Santa Clara prevention trial ↗</a></p>
     </details>
     <a className="dc-choice" href="/">← Housing Sim</a>
@@ -287,7 +287,7 @@ export default function NeighborhoodGame(props){
       </div>
       <div className="dc-date"><span>{date(game.month)}{practice?' · Practice':''}</span>
         <span>{signed(next.net)} next month{lot&&!site?' · '+crews+'/2 crews free':''}</span></div>
-      {kind==='hall' && <CityHall game={game} book={book} next={next} open={open} act={act} automatic={automatic} toggle={toggle} phase={phase} tipAction={tipAction} watch={()=>{setSunset(game.month);close()}}/>}
+      {kind==='hall' && <CityHall game={game} book={book} next={next} open={open} act={act} automatic={automatic} toggle={toggle} phase={phase} tipAction={tipAction} watch={()=>{setSunset({month:game.month,turn:automatic ? .48 : .6});close()}}/>}
       {kind==='lot' && <BuildPanel game={game} type={type} setType={setType} selected={lot.id} options={panel.suggestion?.features} act={act} open={open}/>}
       {kind==='programs' && <TeamPanel game={game} act={act} suggested={panel.suggestion?.type}/>}
       {kind==='person' && <ResidentCard game={game} residents={people} act={act} onPrograms={()=>open('programs')}/>}

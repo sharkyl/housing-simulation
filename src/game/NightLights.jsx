@@ -24,7 +24,7 @@ function Lamp({x,y}) {
     <path d="M-2 -17L-3 -22H3L2 -17Z" fill="#fff3b7"/>
   </g>
 }
-export const NightLights=React.memo(function NightLights({game}) {
+export const NightLights=React.memo(function NightLights({game,facades}) {
   return <g pointerEvents="none" aria-hidden="true">
     <defs>
       <radialGradient id="dc-pool">
@@ -42,7 +42,10 @@ export const NightLights=React.memo(function NightLights({game}) {
       const {x,y}=project(tile.x,tile.y)
       const lit=site || tile.kind==='block'
       const park=tile.kind==='park' && id && id!==foodCart && !benchParks.includes(id)
-      return <g key={id} transform={`translate(${x} ${y})`}>
+      // A taller building on the next diagonal can hide the lower windows.
+      const front=facades.find(b=>b.x===x && b.y===y+40)
+      return <g key={id} clipPath={front?`url(#dc-facade-${front.id})`:undefined}>
+        <g transform={`translate(${x} ${y})`}>
         {lit && <>
           <ellipse cx="8" cy="10" rx="24" ry="8" fill="url(#dc-pool)" className="dc-lantern"/>
           <Windows id={id} site={site}/>
@@ -50,12 +53,13 @@ export const NightLights=React.memo(function NightLights({game}) {
         </>}
         {park ? <Lamp x={-21} y={0}/>:null}
         {id===0 && <g className="dc-lantern">
-          <circle cy="-40" r="31" fill="url(#dc-pool)"/>
+          <circle cy="-40" r="31" fill="url(#dc-pool)" opacity=".55"/>
           <path d="M7 7V-3Q11 -13 15 -7V3Z" fill="#ffe097"/>
           <ellipse cy="12" rx="29" ry="10" fill="url(#dc-pool)"/>
         </g>}
         {tile.kind==='road' && Math.abs(tile.x+tile.y-6)===2 &&
           <Lamp x={tile.x===3?17:-17} y={8}/>}
+        </g>
       </g>
     })}
   </g>

@@ -81,16 +81,16 @@ export function support(person) {
   return ''
 }
 
-export function stepResident(person, outreach=false) {
+export function stepResident(person, outreach=false, company=false) {
   const { activity, preference } = person
   const p = { ...person, remaining: person.remaining - 1 }
   const relief=activity==='sleep'?7:activity==='call'?5:activity==='sit'?3:0
   const pressure=(p.hunger>70?2:0)+(p.fatigue>75?2:0)+(p.symptoms?1:0)
-  p.stress=Math.max(0,Math.min(100,p.stress+pressure-relief-(outreach?3:0)))
+  p.stress=Math.max(0,Math.min(100,p.stress+pressure-relief-(outreach?3:0)-(company?3:0)))
   p.hunger += activity === 'eat' ? -26 : 4 * p.pace
   p.fatigue += activity === 'sleep' ? -23 : activity === 'sit' ? -9 : activity === 'walk' ? 8 : 3
   p.restless += activity === 'walk' ? -22 : 5 * p.pace
-  p.contact += activity === 'call' ? -25 : p.social==='company'?6:4
+  p.contact += activity === 'call' ? -25 : company ? -14 : p.social==='company'?6:4
   const drives = ['hunger', 'fatigue', 'restless', 'contact']
   for (const key of drives) p[key] = Math.max(0, Math.min(100, p[key]))
   if (p.remaining > 0) return p

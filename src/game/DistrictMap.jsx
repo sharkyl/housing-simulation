@@ -168,7 +168,7 @@ export default function DistrictMap({game, residents, panel, tool, open, ticking
         {props.role && <polygon className={picked?'dc-outline selected':'dc-outline'} points={diamond} pointerEvents="none"/>}
       </g>
     })}
-    <NightLights game={game}/>
+    <NightLights game={game} facades={facades}/>
     <ResidentLayer buildings={facades} {...residents}/>
   </svg>
 }

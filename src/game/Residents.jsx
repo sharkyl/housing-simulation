@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { arrive, feeling, support } from './residents.js'
 import { acceptsBed, canMove, histories, needsSupport, outreachList, profile } from './housingPaths.js'
 import { lotName, TERM } from './districtEngine'
-import { activityLabel, journeys, pathMotion, route, routines, sidewalkPath, streetPosition } from './streetMotion.js'
+import { activityLabel, companions, journeys, pathMotion, route, routines, sidewalkPath, streetPosition } from './streetMotion.js'
 
 // Keep all joints mounted. The hips lower before the upper body reclines,
 // and the reverse sequence lets someone sit up before taking a step.
@@ -25,7 +25,7 @@ function Person({ person, wave=false }) {
       <g className="dc-torso">
         <rect x="-2.6" y="-5.5" width="5.2" height="6" rx="1.8" fill={coat}/>
         <circle cy="-7" r="2.55" fill={skin}/>
-        <path d="M-2.5 -6.5Q-3 -10.5 1 -9.8Q3 -9.5 2.5 -7.5L-1 -8.1L-2 -6.5Z" fill="#3c3432"/>
+        <path d="M-2.5 -6.5Q-3 -10.5 1 -9.8Q3 -9.5 2.5 -7.5L-1 -8.1L-2 -6.5Z" fill={person.age>=58?'#99918a':'#3c3432'}/>
         <g className="dc-arm">
           <path d="M0 -3.7L2.4 -2.5" stroke={coat} strokeWidth="2"/>
           <path d="M2.4 -2.5L4.4 -3" stroke={skin} strokeWidth="1.4"/>
@@ -34,7 +34,10 @@ function Person({ person, wave=false }) {
         <g className="dc-bowl"><path d="M1 -2h5q-2 5-5 0" fill="#fff4ce"/><ellipse cx="3.5" cy="-2" rx="2.5" ry=".8" fill="#f29d35"/></g>
       </g>
     </g>
-    <path className="dc-blanket" d="M-4 -5Q3 -7 8 -3L8 0H-4Z" fill={coat}/>
+    <g className="dc-blanket">
+      <path d="M-4 -5Q3 -7 8 -3L8 0H-4Z" fill={['#db9272','#8abbd1','#baa4d4','#ecb35d','#83c6aa','#e299ad'][person.id%6]}/>
+      <path d="M-3 -5V-.5M5 -4V-.5" fill="none" stroke="#fff2cf" strokeWidth=".85" opacity=".8"/>
+    </g>
   </g>
 }
 
@@ -49,7 +52,7 @@ function depth(node,point,buildings) {
   } else if(layer.hasAttribute('clip-path')) layer.removeAttribute('clip-path')
 }
 
-function StreetResident({ buildings, person, selected, onPick, visiting, trip, finish, paused, wave }) {
+function StreetResident({ companion, buildings, person, selected, onPick, visiting, trip, finish, paused, wave }) {
   const { id, name, pace } = person
   const target=person.walking && !trip ? person.stop : null
   const activity=trip || target ? 'walk' : !person.stop || person.activity==='walk'?'stand':person.activity
@@ -80,7 +83,7 @@ function StreetResident({ buildings, person, selected, onPick, visiting, trip, f
       node.style.opacity=opacity
     }
     if (!trip && !target) {
-      node.style.setProperty('--facing','1')
+      node.style.setProperty('--facing',companion<0?'-1':'1')
       place(start)
       return
     }
@@ -117,9 +120,9 @@ function StreetResident({ buildings, person, selected, onPick, visiting, trip, f
     }
     frame=requestAnimationFrame(step)
     return ()=>cancelAnimationFrame(frame)
-  },[id,activity,trip,target,pace,finish,person.overnight])
+  },[id,activity,trip,target,pace,finish,person.overnight,companion])
 
-  const label = name+' · '+(trip?.to==='winter' || typeof trip?.to==='number' && trip?.bed ? 'Heading to shelter' : trip?'Walking':activityLabel(person) || 'Getting ready')
+  const label = name+' · '+(trip?.bed ? 'Heading to shelter' : trip?'Walking':activityLabel(person) || 'Getting ready')
   const interaction = leaving ? {pointerEvents:'none','aria-hidden':true} : {
     role:'button',tabIndex:0,'aria-label':label,'aria-pressed':selected,
     onClick:()=>onPick(id),
@@ -140,7 +143,7 @@ function StreetResident({ buildings, person, selected, onPick, visiting, trip, f
       <path d="M-3 -7H3" stroke="#fffce8" strokeWidth="1.3"/>
       <circle cy="-12.5" r="2.4" fill="#915840"/>
     </g>}
-    <g className="dc-facing"><Person person={{...person,activity}} wave={wave && !target}/></g>
+    <g className="dc-facing"><Person person={{...person,activity}} wave={(wave || !!companion) && !target}/></g>
   </g></g>
 }
 
@@ -148,8 +151,9 @@ export function ResidentLayer({ evening, buildings, roster, selected, onPick, pe
   const outside=roster.filter(p=>!evening || !p.sheltered).map(p=>p.id)
   const ids=new Set([...outside,...Object.keys(trips).map(Number)])
   const greeter=month===0?outside[0]:null
+  const friends=evening?new Map():companions(people,trips)
   return <g className={paused?'dc-paused':''}>
-    {Array.from(ids,id=><StreetResident key={id} buildings={buildings} person={people[id] || arrive(id)} selected={id===selected}
+    {Array.from(ids,id=><StreetResident key={id} buildings={buildings} companion={friends.get(id)} person={people[id] || arrive(id)} selected={id===selected}
       visiting={!evening && visits.has(id)} onPick={onPick} trip={trips[id]} finish={finish}
       paused={paused} wave={id===greeter}/>)}
   </g>

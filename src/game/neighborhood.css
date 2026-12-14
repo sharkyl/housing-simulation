@@ -251,7 +251,7 @@
 .dc-game:is([data-light=dusk],[data-light=night],[data-light=late]) :is(.dc-porch,.dc-lantern,.dc-beacon),
 .dc-game:is([data-light=dusk],[data-light=night]) .dc-room { opacity:1; }
 .dc-game:is([data-light=night],[data-light=late]) .dc-gull { opacity:0; }
-.dc-game:is([data-light=night],[data-light=late]) .dc-person .dc-blanket { fill:#f7dfa9; }
+
 .dc-game:is([data-light=night],[data-light=late]) .dc-clock { filter:brightness(1.45); }
 .dc-gull,.dc-clock { transition:opacity 3s,filter 3s; }
 .dc-bio { font-size:13px; margin-top:8px; }

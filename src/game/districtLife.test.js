@@ -24,6 +24,7 @@ test('ordinary daytime fatigue leads to a break, exhaustion permits a nap, and c
   assert.equal(stepResident(p).activity,'sit')
   assert.equal(stepResident({...p,fatigue:90}).activity,'sleep')
   assert.ok(stepResident(p,true).stress<stepResident(p).stress)
+  assert.ok(stepResident({...p,contact:50},false,true).contact<50)
   const options=places(startDistrict())
   const choose=social=>destination({...p,activity:'sit',social},options,new Set(),new Set([1]))
   assert.equal(choose('company').tile,1)
