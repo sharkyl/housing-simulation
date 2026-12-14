@@ -25,9 +25,10 @@ function Crane({height}) {
   </g>
 }
 
-function Floor({level,delay,color}) {
+function Floor({level,delay,color,onRaise}) {
   return <g transform={`translate(0 ${-8*level})`}>
-    <g className={delay===null?'':'dc-framing'} style={{animationDelay:delay+'s'}}>
+    <g className={delay===null?'':'dc-framing'} onAnimationStart={()=>onRaise(level+1)}
+      style={delay===null?undefined:{animationDelay:delay+'s'}}>
       <path d="M-20 0V-8L0 1V9ZM0 9V1L20 -8V0Z" fill={color} fillOpacity=".64"/>
       <path d="M-20 0V-8M-10 4.5V-3.5M0 9V1M10 4.5V-3.5M20 0V-8" stroke="#655748" strokeWidth="2"/>
       <path d="M-21 -8L0 1L21 -8V-6L0 3L-21 -6Z" fill="#8f8072" stroke="#6a5d50" strokeWidth=".6"/>
@@ -36,17 +37,26 @@ function Floor({level,delay,color}) {
   </g>
 }
 
-export default function Construction({site,month}) {
+export default function Construction({site,month,center}) {
   const project=buildings[site.type]
   const start=site.started ?? site.ready-project.months
   const levels=site.type==='homes'?5:site.type==='market'||site.features?.includes('private')?3:2
   const progress=elapsed=>Math.ceil(levels*elapsed/(site.ready-start))
   const previous=progress(month-start)
   const visible=progress(month-start+1)
+  // The far sidewalk passes behind each floor as soon as its frame rises.
+  // Skipped months and reduced motion can complete floors without animating.
+  const [raised,setRaised]=React.useState(0)
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const h=8*(reduced?visible:Math.max(raised,previous))
   return <g>
+    <clipPath id={'dc-facade-'+site.id}>
+      <path transform={`translate(${center.x} ${center.y})`} clipRule="evenodd"
+        d={`M-900 -500H900V500H-900Z M-21 0V-${h}L0 -${h+9}L21 -${h}V0L0 9Z`}/>
+    </clipPath>
     <path d="M-24 0L0 -11L24 0L0 11Z" fill="#af9978" stroke="#836844"/>
     {Array.from({length:visible},(_,i)=>
-      <Floor key={i} level={i} color={project.color} delay={i<previous?null:1+(i-previous)*5}/>)}
+      <Floor key={i} level={i} color={project.color} onRaise={setRaised} delay={i<previous?null:1+(i-previous)*5}/>)}
     <Crane height={8*visible+36}/>
     <g transform="translate(0 13)">
       <g className="dc-builder">
