@@ -1,25 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { Landmark, MessageCircle, X } from 'lucide-react'
-import { TERM } from './districtEngine'
+import { TERM } from './districtEngine.js'
 
-export function Welcome({ onClose }) {
-  const dialog = useRef(null)
-  useEffect(() => {
-    const element = dialog.current
-    element.showModal()
-    return () => element.close()
-  }, [])
-  return <dialog className="dc-welcome" ref={dialog} aria-labelledby="district-welcome"
-    onCancel={onClose}>
-    <Landmark size={28}/>
-    <h2 id="district-welcome">Welcome to Bay District</h2>
-    <p>You’re mayor for 18 months. Help neighbors find a home and keep the city solvent. You need <b>55% approval</b> to win another term.</p>
-    <p>Pick a building, choose a lot, then press <b>Next month</b>. Tap a neighbor to see what they need. Assign outreach in Programs to build trust.</p>
-    <button className="dc-primary" onClick={onClose}>Explore the district</button>
-  </dialog>
-}
-
-function advice(game, book, next) {
+export function advice(game, book, next) {
   if (game.cash + next.net < 0) return 'We’re headed into debt. Check program costs before the next payroll.'
   if (game.winterUntil && game.month === game.winterUntil)
     return 'Our winter lease ends next month. We’ll lose 12 beds.'
@@ -42,15 +23,4 @@ function advice(game, book, next) {
   if (game.month === 12 && book.outside > 18)
     return 'Getting down to 18 people outside would help turn approval around.'
   return null
-}
-
-export function Advisor({ game, book, next, hidden }) {
-  const [dismissed, setDismissed] = useState([])
-  const tip = advice(game, book, next)
-  if (hidden || !tip || dismissed.includes(tip) || game.ballot || game.month >= TERM) return null
-  return <aside className="dc-tip">
-    <MessageCircle size={17}/>
-    <p><b>City advisor</b> · {tip}</p>
-    <button aria-label="Dismiss advice" onClick={()=>setDismissed([...dismissed, tip])}><X size={15}/></button>
-  </aside>
 }

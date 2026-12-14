@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { activities, arrive, stepResident } from './residents.js'
 import { acceptsBed, canMove, histories, needsSupport, outreachList, profile } from './housingPaths.js'
 import { lotName, tiles, TERM } from './districtEngine'
@@ -16,7 +16,7 @@ function Person({ person }) {
       <rect x="-7" y="-3.6" width="15" height="4" rx="1.8" fill="#f7e9ce"/>
       <circle cx="-5" cy="-3" r="2.1" fill={skin}/>
       <path d="M-3 -5Q4 -6 8 -3L8 0H-3Z" fill={coat}/>
-      <text x="4" y="-6" fontSize="6" fontWeight="bold" fill="#233d4b">z</text>
+
     </g> : <g>
       {sitting ? <path d="M-1 -3L3 -3 4 0M-1 -2L-3 0" fill="none" stroke="#26394b" strokeWidth="1.9"/> :
         <g stroke="#253b49" strokeWidth="1.6"><path className="dc-stride" d="M0 -5L-2 0"/><path className="dc-stride dc-other" d="M0 -5L2 0"/></g>}
@@ -48,11 +48,22 @@ function StreetResident({ person, selected, onPick, visiting }) {
   const {x,y,tile} = streetPosition(id)
   return <g className="dc-person" transform={`translate(${x} ${y})`}
     role="button" aria-label={name + ' · ' + activities[activity][0]} aria-pressed={selected}
-    onClick={() => onPick(id)}>
+    tabIndex={0} onKeyDown={event=>{
+      if (event.key==='Enter' || event.key===' ') {
+        event.preventDefault()
+        event.stopPropagation()
+        onPick(id)
+      }
+    }} onClick={() => onPick(id)}>
     <g className={activity === 'walk' ? 'dc-stroll' : ''} style={{'--slope':tile.x === 3 ? '-4px' : '4px', animationDuration:(5/person.pace)+'s'}}>
       <title>{name + ' · ' + activities[activity][0]}</title>
       <circle cy="-6" r="9" fill={selected ? '#fff5b8' : 'transparent'} stroke={selected ? '#99681d' : 'none'}/>
-      {visiting && <path d="M-4 -21h8l-4 5Z" fill="#ffcd62" stroke="#544125" strokeWidth=".8"/>}
+      {visiting && <g transform="translate(7 -2)">
+        <path d="M-2 0l1 -5h2l1 5" stroke="#253b49" strokeWidth="1.6" fill="none"/>
+        <rect x="-3" y="-11" width="6" height="7" rx="1.5" fill="#ffbb42" stroke="#694922" strokeWidth=".5"/>
+        <path d="M-3 -7H3" stroke="#fffce8" strokeWidth="1.3"/>
+        <circle cy="-12.5" r="2.4" fill="#915840"/>
+      </g>}
       <Person person={person}/>
     </g>
   </g>
@@ -93,7 +104,6 @@ export function ResidentLayer({ roster, selected, onPick, people, arrivals, visi
 
 export function useResidents(game, paused, flash) {
   const {roster, month} = game
-  const [selected, onPick] = useState(null)
   const [people, setPeople] = useState({})
   const [animatedMonth,setAnimatedMonth] = useState(month)
   const entering = flash && flash.month !== animatedMonth
@@ -120,7 +130,7 @@ export function useResidents(game, paused, flash) {
   }, [paused, roster])
   const upcoming = outreachList(roster,game.teams,month+1,game.priority)
   const visits = new Set(upcoming.map(p=>p.id))
-  return {roster,month,people,selected,onPick,visits,arrivals:entering ? flash.arrivals : []}
+  return {roster,month,people,visits,arrivals:entering ? flash.arrivals : []}
 }
 
 export function ResidentCard({ game, residents, act, onPrograms }) {
@@ -151,7 +161,7 @@ export function ResidentCard({ game, residents, act, onPrograms }) {
       <div><b>{person.name} · {label}</b><p>{path.detail}</p><small>{person.preference.trait}</small></div>
       {order.length > 0 && <><button aria-label="Previous resident" onClick={()=>move(-1)}><ChevronLeft size={16}/></button>
         <button aria-label="Next resident" onClick={()=>move(1)}><ChevronRight size={16}/></button></>}
-      <button aria-label="Close resident details" onClick={()=>onPick(null)}><X size={16}/></button>
+
     </div>
     {record && <div className="dc-path">
       <p>{shelter} {canMove(record) ? 'Application ready.' : 'Needs help with a housing application.'}</p>

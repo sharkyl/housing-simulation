@@ -1,8 +1,8 @@
 import React from 'react'
-import { Clock, Dog, Key } from 'lucide-react'
+import { Bay, ClockTower, Plot } from './Harbor'
 import { buildings, lotName, shelterOptions, tiles } from './districtEngine'
 
-import { ResidentLayer, ResidentCard, useResidents } from './Residents.jsx'
+import { ResidentLayer } from './Residents.jsx'
 const diamond='0,-20 43,0 0,20 -43,0'
 const ordered=[...tiles].sort((a,b)=>a.x+a.y-b.x-b.y || a.x-b.x)
 function House({size=23,height=31,left='#bd7361',right='#a45c51',roof='#f2cbab',windows=true}){
@@ -20,59 +20,78 @@ function House({size=23,height=31,left='#bd7361',right='#a45c51',roof='#f2cbab',
 function Tree({x=0,y=0}){
   return <g transform={`translate(${x} ${y})`}><ellipse rx="9" ry="3" fill="#587560" opacity=".32"/><path d="M0 0v-14" stroke="#745c49" strokeWidth="2.5"/><path d="M-8 -9Q-10 -17 -2 -25Q2 -29 7 -18Q13 -7 2 -7Z" fill="#50846f"/><path d="M-7 -12Q-8 -18 -2 -24Q2 -27 3 -21L0 -12Z" fill="#81a579"/></g>
 }
-const signs = {pets:Dog, private:Key, allDay:Clock}
 function Structure({type,building,features=[]}){
   if(building) return <g><House size={21} height={7} left="#a99578" right="#897a66" roof="#decb9d"/><path d="M-10 0v-39h35m-35 0l-8 8h40l-7-8m-14 0l10 8m3 0v14" fill="none" stroke="#a86a29" strokeWidth="2.5"/><path d="M-14 0v-33" stroke="#dca846" strokeWidth="3"/></g>
   if(type==='homes') return <><House height={48} left="#7ab7aa" right="#458d86" roof="#e2e5cf"/><g transform="translate(1 -48)"><House size={8} height={4} windows={false} left="#9caeaa" right="#819791" roof="#becdc2"/></g></>
   if(type==='market') return <><House height={25} left="#df9b8a" right="#b86e63" roof="#f4c4ac"/><g transform="matrix(1 .47 0 1 -24 -10)">{[0,1,2,3,4].map(i=><rect key={i} x={i*5} width="5" height="5" fill={i%2?'#fcdfb5':'#a34d43'}/>)}</g></>
-  if(type==='shelter') return <><House height={17} left="#ddad6a" right="#b48556" roof="#fad391"/><path d="M-24 -17l11 -15 35 14 -22 11Z" fill="#668694" stroke="#465e67"/>
-    {!!features.length && <g transform={'translate('+(-7*features.length)+' -32)'}>
-      <rect width={features.length*14} height="15" rx="4" fill="#fff8de" stroke="#4a5f60"/>
-      {features.map((key,i)=>{
-        const Icon = signs[key]
-        return <Icon key={key} x={1+14*i} y={1.5} size={12} strokeWidth={2.4} color="#254846"/>
-      })}
-    </g>}</>
+  if(type==='shelter') return <>
+    <House height={features.includes('private')?25:17} left="#edb464" right="#b97a46" roof="#fad391"/>
+    <g transform={features.includes('private')?'translate(0 -8)':undefined}>
+      <path d="M-24 -17l11 -15 35 14 -22 11Z" fill="#426978" stroke="#374f5b"/>
+      <path d="M-13 -32L11 -34 24 -17 0 -7Z" fill="#609099" stroke="#374f5b"/>
+      <path d="M-24 -17l12 -15 12 25" stroke="#ffebbc" fill="none" strokeWidth="1.4"/>
+    </g>
+    <path d="M8 7V-3L14 -6V4Z" fill={features.includes('allDay')?'#ffdc79':'#5d423a'}/>
+    {features.includes('pets') && <path d="M-26 4V-2L-21 -6 -15 0V7Z" fill="#bd5936" stroke="#723f31"/>}
+  </>
   return <g>
-    <title>Private rental apartments</title>
+
     <House size={21} height={39} left="#d69d85" right="#a97464" roof="#f6dbb9"/>
     <path d="M-20 -25L0 -15 20 -25M-20 -14L0 -4 20 -14" fill="none" stroke="#ffdfbb" strokeWidth="1.7"/>
     <path d="M1 9v-9l6 -3v9Z" fill="#405951"/>
   </g>
 }
-export default function DistrictMap({game,selected,onSelect,tool,paused,act,onPrograms,flash,onRules}){
-  const residents = useResidents(game, paused, flash)
-  return <>
-    <header><h2>District map</h2>
-      <button className="dc-meet" onClick={onRules}>City books &amp; election rules</button>
-      {game.roster.length > 0 && <button className="dc-meet" onClick={()=>residents.onPick((game.roster.find(p=>!p.sheltered) || game.roster[0]).id)}>Meet residents</button>}
-    </header>
-    <div className="dc-map-wrap">
-    <svg className="dc-map" viewBox="0 0 680 365" role="group" aria-label="Buildable district map">
-    <defs><pattern id="dc-water" width="40" height="18" patternUnits="userSpaceOnUse"><path d="M4 10q3 2 7 0m16-6h4" fill="none" stroke="#ecf6eb" strokeWidth="1.5" opacity=".55"/></pattern></defs>
-    <rect x="-680" y="-365" width="2040" height="1095" fill="#bad9d5"/><rect x="-680" y="-365" width="2040" height="1095" fill="url(#dc-water)"/>
-    <path d="M39 185l301 140 301-140v10L340 336 39 196Z" fill="#859d8d"/>
-    <path d="M469 125L1162 -196" stroke="#678286" strokeWidth="17"/>
-    <path d="M469 125L1162 -196" stroke="#9aa9a8" strokeWidth="13"/>
-    <path d="M469 125L1162 -196" stroke="#ffedc5" strokeDasharray="6 6"/>
+function actionProps(label, activate) {
+  return {
+    role:'button', tabIndex:0, 'aria-label':label, className:'dc-place',
+    onClick:activate,
+    onKeyDown:event=>{
+      if (event.key==='Enter' || event.key===' ') {
+        event.preventDefault()
+        event.stopPropagation()
+        activate()
+      }
+    },
+  }
+}
+
+export default function DistrictMap({game, residents, panel, tool, open}) {
+  const hall = () => open('hall')
+  return <svg className="dc-map" viewBox="0 -37 680 397" role="group" aria-label="Bay District. Choose a plot to build, a neighbor to meet, or the clock tower for City Hall.">
+    <g onClick={hall}><Bay/></g>
     {ordered.map(t=>{
-      const site=game.sites.find(v=>v.id===t.id),lot=t.kind==='lot',picked=selected===t.id
-      const accessible=lot?{role:'button',tabIndex:0,'aria-pressed':picked,'aria-label':lotName(t.id)+' '+(site?site.features?.length ? 'Shelter · '+site.features.map(key=>shelterOptions[key].name).join(' · ') : buildings[site.type].name:(t.transit?'Transit lot':'Standard lot')),onClick:()=>onSelect(t.id),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(t.id)}}}:{}
-      return <g key={t.id} transform={`translate(${340+(t.x-t.y)*43} ${65+(t.x+t.y)*20})`} {...accessible} className={lot?'dc-lot':''}>
-        <polygon className="dc-ground" points={diamond} fill={picked?'#f9db80':t.kind==='road'?'#849597':lot&&!site?(t.transit?'#d0d9ab':'#e1dfbd'):t.kind==='park'?'#a7c49b':'#c6c8ae'} stroke="#9fac9e" strokeWidth=".8"/>
-        {t.kind==='road' && <><path d={t.x===3?'M-21 10l42-20':'M-21 -10l42 20'} stroke="#e2d9bc" strokeDasharray="6 5"/></>}
-        {t.kind==='park' && <><Tree x={-9} y={-3}/><Tree x={9} y={3}/></>}
-        {t.kind==='block' && <Structure/>}
-        {site && <Structure type={site.type} features={site.features} building={site.ready>game.month}/>}
-        {lot&&!site && <><polygon points="0,-14 29,0 0,14 -29,0" stroke={picked?'#745721':'#81977d'} fill="none" strokeDasharray="3 3"/>
-          <text y="3" textAnchor="middle" fontSize="9" fill="#4e6557" fontWeight="700">{picked&&tool?'+':lotName(t.id)}</text></>}
-        {picked && tool && !site && <g opacity=".54" pointerEvents="none"><Structure type={tool}/></g>}
-        {picked && <polygon points={diamond} fill="none" stroke="#8a591c" strokeWidth="2.6" pointerEvents="none"/>}
+      const site=game.sites.find(v=>v.id===t.id)
+      const lot=t.kind==='lot', tower=t.id===0, rental=t.kind==='block'
+      const picked=lot && panel?.kind==='lot' && panel.id===t.id
+      const building=site?.features?.length ? 'Shelter · '+site.features.map(key=>shelterOptions[key].name).join(' · ') : buildings[site?.type]?.name
+      const label = tower ? 'City Hall · Budget, programs and next month'
+        : rental ? 'Private rentals · Rent assistance and outreach'
+        : site ? lotName(t.id)+' · '+building
+        : lotName(t.id)+(t.transit?' Transit lot':' Standard lot')+' · Build here'
+      const activate = lot ? ()=>open('lot',t.id) : rental ? ()=>open('programs') : hall
+      const props = lot || tower || rental ? actionProps(label,activate) : {onClick:hall}
+      return <g key={t.id} transform={`translate(${340+(t.x-t.y)*43} ${65+(t.x+t.y)*20})`} {...props}>
+        {props.role && <title>{label}</title>}
+        <polygon className="dc-ground" points={diamond} fill={t.kind==='road'?'#829397':lot&&!site?'#f4e6c6':t.kind==='park'?'#9cbf7e':'#dbc9a6'} stroke={t.kind==='road'?'#829397':'#93a57b'} strokeWidth=".7"/>
+        {t.kind==='road' && t.id!==24 && <g transform={t.x===3?'scale(-1 1)':undefined}>
+          <path d="M-22 -10L21 10" stroke="#fff0c6" strokeWidth="1.2" strokeDasharray="6 6"/>
+          <path d="M-38 -2L5 18M-5 -18L38 2" stroke="#d9d3bd" strokeWidth="4.8"/>
+          {Math.abs(t.x+t.y-6)===1 && <path d="M-13 6L13 -6" stroke="#fff8e3" strokeWidth="6" strokeDasharray="2 2"/>}
+        </g>}
+        {t.kind==='park' && !tower && <><Tree x={-9} y={-3}/><Tree x={10} y={4}/></>}
+        {lot&&!site && <Plot tile={t}/>}
+        {(site||rental||tower) && <ellipse cy="3" cx="4" rx="26" ry="9" fill="#4c6449" opacity=".23"/>}
+        <g className="dc-model">
+          {tower && <ClockTower month={game.month}/>}
+          {rental && <Structure/>}
+          {site && <Structure type={site.type} features={site.features} building={site.ready>game.month}/>}
+        </g>
+        {lot&&!site && <g className={picked?'dc-preview selected':'dc-preview'} pointerEvents="none">
+          <Structure type={picked?tool:'shelter'}/>
+        </g>}
+        {props.role && <polygon className={picked?'dc-outline selected':'dc-outline'} points={diamond} pointerEvents="none"/>}
       </g>
     })}
     <ResidentLayer {...residents}/>
   </svg>
-  <ResidentCard game={game} residents={residents} act={act} onPrograms={onPrograms}/>
-  </div>
-  </>
 }
