@@ -98,21 +98,29 @@ function actionProps(label, activate) {
 
 export default function DistrictMap({game, residents, panel, tool, open, ticking, advance}) {
   const facades=React.useMemo(()=>ordered.flatMap(tile=>{
-    const site=game.sites.find(s=>s.id===tile.id && s.ready<=game.month)
+    const site=game.sites.find(s=>s.id===tile.id)
+    const center={...project(tile.x,tile.y),id:tile.id}
+    if (site?.ready>game.month) return [{...center,height:40,width:21}]
+    if (tile.kind==='park' && tile.id!==0) {
+      if(tile.id===foodCart) return [{...center,height:31,width:17,
+        outline:'M-12 0V-15H-1V-18L-17 -21Q0 -42 17 -21L1 -18V-15H16V-4L10 0Z'}]
+      return [{...center,x:center.x+7,y:center.y-6,height:26,width:9,
+        outline:'M-8 -9Q-10 -17 -2 -25Q2 -29 7 -18Q13 -7 2 -7H1V0H-1V-7Z'}]
+    }
     if (!site && tile.kind!=='block' && tile.id!==0) return []
     const height=tile.id===0?72:site?.type==='homes'?48:site?.type==='market'?25:
       site?.type==='shelter'?(site.features?.includes('private')?31:23):39
     const w=tile.kind==='block'?21:23
     const outline=tile.id===0?'M-23 0V-24L-12 -31V-51L0 -71L12 -51V-31L23 -24V0L0 10Z':
       `M-${w} 0V-${height}L0 -${height+11}L${w} -${height}V0L0 10Z`
-    return [{...project(tile.x,tile.y),id:tile.id,outline,height}]
+    return [{...center,outline,height,width:w}]
   }),[game.sites,game.month])
   const hall = () => open('hall')
   // The construction sign retires as soon as the player builds anywhere.
   const example = game.sites.length===1 ? 32 : null
   return <svg className={residents.paused?'dc-map dc-paused':'dc-map'} viewBox="0 -37 680 397" role="group" aria-label="Bay District. Choose a plot to build, a neighbor to meet, or the clock tower for City Hall.">
     <defs>
-      {facades.map(b=><clipPath id={'dc-facade-'+b.id} key={b.id}>
+      {facades.filter(b=>b.outline).map(b=><clipPath id={'dc-facade-'+b.id} key={b.id}>
         <path transform={`translate(${b.x} ${b.y})`} clipRule="evenodd" d={'M-900 -500H900V500H-900Z '+b.outline}/>
       </clipPath>)}
     </defs>
@@ -128,7 +136,8 @@ export default function DistrictMap({game, residents, panel, tool, open, ticking
         : lotName(t.id)+(t.transit?' Transit lot':' Standard lot')+' · Build here'
       const activate = lot ? ()=>open('lot',t.id) : rental ? ()=>open('programs') : hall
       const props = lot || tower || rental ? actionProps(label,activate) : {onClick:hall}
-      return <g key={t.id} transform={`translate(${340+(t.x-t.y)*43} ${65+(t.x+t.y)*20})`} {...props}>
+      const center=project(t.x,t.y)
+      return <g key={t.id} transform={`translate(${center.x} ${center.y})`} {...props}>
         {props.role && <title>{label}</title>}
         <polygon className="dc-ground" points={diamond} fill={t.kind==='road'?'#829397':lot&&!site?'#f4e6c6':t.kind==='park'?'#9cbf7e':'#dbc9a6'} stroke={t.kind==='road'?'#829397':'#93a57b'} strokeWidth=".7"/>
         {t.kind!=='road' && <polygon points="0,-18.6 40,0 0,18.6 -40,0" fill="none" stroke="#e5d6b4" strokeWidth="2.35"/>}
@@ -143,7 +152,7 @@ export default function DistrictMap({game, residents, panel, tool, open, ticking
         <g className="dc-model">
           {tower && <ClockTower month={game.month} ticking={ticking} advance={advance}/>}
           {rental && <Structure/>}
-          {site && (site.ready>game.month ? <Construction site={site} month={game.month}/> :
+          {site && (site.ready>game.month ? <Construction site={site} month={game.month} center={center}/> :
             <g className={site.ready===game.month && game.month>0?'dc-opened':''}>
               <Structure type={site.type} features={site.features}/>
             </g>)}

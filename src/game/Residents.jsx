@@ -41,7 +41,7 @@ function Person({ person, wave=false }) {
 // Draw pedestrians behind the facade on the far sidewalk. The outer group
 // stays in map coordinates while the inner group follows the route.
 function depth(node,point,buildings) {
-  const front=buildings.find(b=>Math.abs(b.x-point.x)<31 && b.y>point.y && b.y-point.y<b.height+16)
+  const front=buildings.find(b=>Math.abs(b.x-point.x)<b.width+7 && b.y>point.y && b.y-point.y<b.height+16)
   const layer=node.parentNode
   if(front) {
     const clip='url(#dc-facade-'+front.id+')'
