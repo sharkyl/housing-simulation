@@ -1,48 +1,163 @@
 import { tiles } from './districtEngine.js'
+import { arrive, stepResident } from './residents.js'
 
-const roads = tiles.filter(t => t.kind === 'road')
-const center = {x:340,y:185}
+const roads = tiles.filter(tile=>tile.kind==='road')
 const bridge = {x:768,y:-13}
-const project = (x,y) => ({x:340+(x-y)*43, y:65+(x+y)*20})
+export const project = (x,y) => ({x:340+(x-y)*43, y:65+(x+y)*20})
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y)
+const offset = (point,x,y) => ({x:point.x+x,y:point.y+y})
+const atTile = id => project(tiles[id].x,tiles[id].y)
 
 export function streetPosition(id) {
-  const tile = roads[(id * 7) % roads.length]
-  const slot = Math.floor(id / roads.length) % 12
-  const u = [0.24,-0.24,0][slot % 3]
-  const v = [-0.34,0.34,-0.12,0.12][slot % 4]
-  const alongY = tile.x === 3
-  const point = project(tile.x+(alongY?v:u),tile.y+(alongY?u:v))
-  return {...point, slope:(alongY?-20:20)/43}
+  const tile = roads[(id*7)%roads.length]
+  const slot = Math.floor(id/roads.length)%12
+  const u = [0.24,-0.24,0][slot%3]
+  const v = [-0.34,0.34,-0.12,0.12][slot%4]
+  return project(tile.x+(tile.x===3?v:u),tile.y+(tile.x===3?u:v))
 }
 
-// Each walk ends on the same sidewalk. Stop there until the next walk.
-export function stroll(id, start) {
-  const anchor = streetPosition(id)
-  const sign = Math.abs(start.x-anchor.x)<1 ? (id%2?1:-1) : Math.sign(anchor.x-start.x)
-  const x = Math.max(197, Math.min(483, anchor.x+sign*(15+id%14)))
-  return {x,y:anchor.y+(x-anchor.x)*anchor.slope}
-}
-
-function entrance(id) {
-  if (id==='bridge') return [bridge, project(3,0)]
-  const {x,y} = tiles[id==='winter'?0:id]
-  const corner = Math.abs(x-3) < Math.abs(y-3) ? project(3,y) : project(x,3)
-  const foot = project(x,y)
-  return [{...foot,y:foot.y+6},corner]
-}
-
-export function route(id, trip, start) {
-  const end = streetPosition(id)
-  const from = trip.from===null ? [start || end] : entrance(trip.from)
-  const to = trip.to===null ? [end] : entrance(trip.to).reverse()
-  const points = [...from,center,...to]
-  // Two points on the same arm of the street need no detour downtown.
-  const a=from.at(-1), b=to[0]
-  if ((a.x-center.x)*(b.x-center.x)>0 && (a.y-center.y)*(b.y-center.y)>0) {
-    points.splice(from.length,1)
+// Sidewalks meet at the corners of each block. Precompute paths once so
+// large crowds can share this network without searching on every frame.
+const corners=Array.from({length:64},(_,i)=>project(i%8-.5,Math.floor(i/8)-.5))
+const costs=corners.map((_,i)=>corners.map((_,j)=>{
+  const dx=Math.abs(i%8-j%8), dy=Math.abs((i>>3)-(j>>3))
+  if (dx+dy===0) return 0
+  if (dx+dy!==1) return Infinity
+  const lane=dx ? i>>3 : i%8
+  return lane===3 || lane===4 ? 1 : 1.17
+}))
+const via=costs.map(row=>row.map((_,j)=>j))
+for(let k=0;k<64;k++) for(let i=0;i<64;i++) for(let j=0;j<64;j++) {
+  const through=costs[i][k]+costs[k][j]
+  if (through<costs[i][j]) {
+    via[i][j]=via[i][k]
+    costs[i][j]=through
   }
+}
+
+// Inverse projection keeps entrances on the right block even where adjacent
+// streets look closer in screen space.
+function nearCorners(point) {
+  const x=(point.x-340)/86, y=(point.y-65)/40
+  const u=x+y+.5, v=y-x+.5
+  const col=Math.min(6,Math.max(0,Math.floor(u)))
+  const row=Math.min(6,Math.max(0,Math.floor(v)))
+  return [0,1,8,9].map(delta=>{
+    const id=8*row+col+delta
+    return {id,cost:Math.hypot(u-id%8,v-(id>>3))}
+  }).filter(c=>c.cost<=1.02)
+}
+
+export function sidewalkPath(start,end) {
+  const points=[start]
+  const a=nearCorners(start), b=nearCorners(end)
+  let first,last,best=Infinity
+  for(const source of a) for(const target of b) {
+    const cost=source.cost+costs[source.id][target.id]+target.cost
+    if(cost<best) {
+      best=cost
+      first=source.id
+      last=target.id
+    }
+  }
+  if(first!==undefined) {
+    for(let id=first;id!==last;id=via[id][last]) points.push(corners[id])
+    points.push(corners[last])
+  }
+  points.push(end)
+  return points.filter((p,i)=>i===0 || i===points.length-1 || (distance(p,points[i-1])>1 && distance(p,end)>1))
+}
+
+function doorway(id) {
+  if (id==='bridge') return project(3,0)
+  return offset(atTile(id==='winter'?0:id),8,7)
+}
+
+export function route(id,trip,start) {
+  const from=trip.from===null ? start || streetPosition(id) : doorway(trip.from)
+  const to=trip.to===null ? streetPosition(id) : doorway(trip.to)
+  // Someone redirected mid-crossing must finish walking down the causeway.
+  const shore=doorway('bridge')
+  const crossing=from.x>shore.x && Math.abs(from.y-shore.y-(from.x-shore.x)*(bridge.y-shore.y)/(bridge.x-shore.x))<.01
+  const points=sidewalkPath(crossing?doorway('bridge'):from,to)
+  if(crossing) points.unshift(from)
+  if(trip.from==='bridge') points.unshift(bridge)
+  if(trip.to==='bridge') points.push(bridge)
   return points
+}
+
+export const benchParks=[1,13,28,34,43,47]
+export const foodCart=35
+const lookouts=[6,42,48]
+function stops(ids,spots,place,label) {
+  return ids.flatMap(id=>spots.map(([x,y],i)=>({
+    key:place+'-'+id+'-'+i, point:offset(atTile(id),x,y), place, label, tile:id
+  })))
+}
+const benches=stops(benchParks,[[-9,5],[2,10]],'bench','the park bench')
+const waterfront=stops(lookouts,[[-10,4],[4,8],[18,2]],'pier','the waterfront')
+const cart=stops([foodCart],[[-17,5],[-5,12],[9,11],[21,4]],'cart','the food cart')
+const quiet=stops(benchParks,[[20,0],[-22,-2]],'shade','a quiet spot')
+const square=stops([0],[[-18,9],[8,13],[22,6]],'square','City Hall')
+const sidewalks=roads.flatMap(t=>[-1,1].flatMap(side=>[-.32,0,.32].map(u=>({
+  key:'sidewalk-'+t.id+'-'+side+'-'+u, place:'sidewalk', tile:t.id, label:'the sidewalk',
+  point:project(t.x+(t.x===3?side*.38:u),t.y+(t.x===3?u:side*.38))
+}))))
+
+export function places(game) {
+  const markets=game.sites.filter(s=>s.type==='market' && s.ready<=game.month)
+  const stalls=stops(markets.map(s=>s.id),[[-20,6],[-8,12],[5,14],[18,8]],'market','the market')
+  return {
+    eat:[stalls,cart,benches],
+    sit:[benches,waterfront],
+    sleep:[quiet],
+    call:[square,waterfront,benches],
+    walk:[waterfront,benches,square],
+  }
+}
+
+export function destination(person, options, taken) {
+  const {id,activity,stop}=person
+  const start=stop?.point || streetPosition(id)
+  const seed=id*19+(person.outings||0)*11
+  for (const group of [...options[activity],sidewalks]) {
+    const available=group.filter(s=>!taken.has(s.key) && s.tile!==stop?.tile && distance(start,s.point)>42)
+    if (!available.length) continue
+    available.sort((a,b)=>distance(start,a.point)-distance(start,b.point))
+    const range=person.preference.drive==='restless' || activity==='walk' ? available.length : Math.min(5,available.length)
+    return available[seed%range]
+  }
+  return {...sidewalks[seed%sidewalks.length],point:streetPosition(seed)}
+}
+
+// A need stays pending during the walk. Eating, resting and other activity
+// clocks only run after arrival. Reserve seats for people already en route.
+export function routines(previous,game,trips,initial=false) {
+  const next={}, options=places(game)
+  const outside=game.roster.filter(p=>!p.sheltered && !trips[p.id])
+  const taken=new Set(outside.map(({id})=>previous[id]?.stop?.key))
+  for (const {id} of outside) {
+    const prior=previous[id]
+    if (prior?.walking) {
+      next[id]=prior
+      continue
+    }
+    const person=prior?stepResident(prior):arrive(id)
+    if (!prior || prior.remaining<=1) {
+      const stop=destination(person,options,taken)
+      taken.add(stop.key)
+      next[id]={...person,stop,outings:(person.outings||0)+1,
+        remaining:Math.max(initial?2:3,person.remaining),
+        walking:!initial || person.activity==='walk' || id%3===0 && id%2===0}
+    } else next[id]=person
+  }
+  return next
+}
+
+export function activityLabel(person) {
+  if (!person?.stop) return null
+  const action={eat:'Eating at',sit:'Sitting at',walk:'Visiting',call:'Calling from',sleep:'Sleeping by'}
+  return (person.walking?'Walking to':action[person.activity])+' '+person.stop.label
 }
 
 // Interpolate by distance, easing only at departure and arrival. A short

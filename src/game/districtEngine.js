@@ -169,7 +169,7 @@ export function districtTurn(s,a){
     if(a.kind==='build'){
       const b=plan(a.type,a.id,a.features), quick=a.type==='homes' && s.fastHomes
       const ready=s.month+b.months-(quick?1:0)
-      return {...s,cash:s.cash-b.cost,fastHomes:s.fastHomes&&!quick, sites:[...s.sites,{type:a.type,id:a.id,ready,occupied:0,features:b.features}],report:b.name+' on '+lotName(a.id)+' opens in '+(ready-s.month)+' mo.'}
+      return {...s,cash:s.cash-b.cost,fastHomes:s.fastHomes&&!quick, sites:[...s.sites,{type:a.type,id:a.id,started:s.month,ready,occupied:0,features:b.features}],report:b.name+' on '+lotName(a.id)+' opens in '+(ready-s.month)+' mo.'}
     }
     const p=programs[a.type]
     return {...s,cash:s.cash-p.cost,teams:[...s.teams,{type:a.type,ready:s.month+p.months}],report:p.name+' starts in '+p.months+(p.months===1?' month.':' months.')}

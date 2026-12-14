@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { activities, arrive, stepResident } from './residents.js'
+import { activities, arrive } from './residents.js'
 import { acceptsBed, canMove, histories, needsSupport, outreachList, profile } from './housingPaths.js'
 import { lotName, TERM } from './districtEngine'
-import { journeys, pathMotion, route, streetPosition, stroll } from './streetMotion.js'
+import { activityLabel, journeys, pathMotion, route, routines, sidewalkPath, streetPosition } from './streetMotion.js'
 
 // Keep all joints mounted. The hips lower before the upper body reclines,
 // and the reverse sequence lets someone sit up before taking a step.
@@ -38,12 +38,29 @@ function Person({ person, wave=false }) {
   </g>
 }
 
-function StreetResident({ person, selected, onPick, visiting, trip, finish, paused, wave }) {
+// Draw pedestrians behind the facade on the far sidewalk. The outer group
+// stays in map coordinates while the inner group follows the route.
+function depth(node,point,buildings) {
+  const front=buildings.find(b=>Math.abs(b.x-point.x)<31 && b.y>point.y && b.y-point.y<b.height+16)
+  const layer=node.parentNode
+  if(front) {
+    const clip='url(#dc-facade-'+front.id+')'
+    if(layer.getAttribute('clip-path')!==clip) layer.setAttribute('clip-path',clip)
+  } else if(layer.hasAttribute('clip-path')) layer.removeAttribute('clip-path')
+}
+
+function StreetResident({ buildings, person, selected, onPick, visiting, trip, finish, paused, wave }) {
   const { id, name, pace } = person
-  const activity=trip?'walk':person.activity
+  const target=person.walking && !trip ? person.stop : null
+  const activity=trip || target ? 'walk' : person.activity==='walk'?'stand':person.activity
   const leaving=trip && trip.to!==null
   const element=useRef(null)
-  const position=useRef(null)
+  const position=useRef(!trip && !target ? person.stop?.point : null)
+  const nearby=useRef(buildings)
+  useLayoutEffect(()=>{
+    nearby.current=buildings
+    if(position.current) depth(element.current,position.current,buildings)
+  },[buildings])
   const stopped=useRef(paused)
   const previous=useRef(activity)
   useLayoutEffect(()=>{stopped.current=paused},[paused])
@@ -55,11 +72,15 @@ function StreetResident({ person, selected, onPick, visiting, trip, finish, paus
     const rising=previous.current==='sleep'?1050:previous.current==='walk'?0:480
     previous.current=activity
     function place(point,opacity=1){
+      const dx=point.x-position.current?.x
+      if(Math.abs(dx)>.04) node.style.setProperty('--facing',dx<0?'-1':'1')
+      depth(node,point,nearby.current)
       position.current=point
       node.setAttribute('transform','translate('+point.x+' '+point.y+')')
       node.style.opacity=opacity
     }
-    if (!trip && (activity!=='walk' || reduced)) {
+    if (!trip && !target) {
+      node.style.setProperty('--facing','1')
       place(start)
       return
     }
@@ -67,15 +88,15 @@ function StreetResident({ person, selected, onPick, visiting, trip, finish, paus
     // In that case, continue from the last drawn frame, even if the roster
     // now lists a building as the origin.
     const entering=trip && trip.from!==null && !position.current
-    const points=trip ? route(id,entering?trip:{...trip,from:null},start) : [start,stroll(id,start)]
+    const points=trip ? route(id,entering?trip:{...trip,from:null},start) : sidewalkPath(start,target.point)
     if (reduced) {
       place(points.at(-1))
-      finish(id,trip)
+      finish(id,trip,target)
       return
     }
     const motion=pathMotion(points)
-    const duration=trip ? Math.min(7200,Math.max(1400,motion.length*14/pace)) : Math.min(4300, 3600/pace)
-    const steps=Math.max(2,Math.round(motion.length/5))
+    const duration=trip ? Math.min(7200,Math.max(1400,motion.length*14/pace)) : Math.max(1600,motion.length*36/pace)
+    const steps=Math.max(2,Math.round(motion.length/(trip?13:7)))
     let elapsed=-(entering?trip.delay || 0:rising)
     let last=performance.now(), frame
     place(points[0],entering?0:1)
@@ -92,13 +113,13 @@ function StreetResident({ person, selected, onPick, visiting, trip, finish, paus
         place(motion.at(t),alpha)
       }
       if (t<1) frame=requestAnimationFrame(step)
-      else if (trip) finish(id,trip)
+      else finish(id,trip,target)
     }
     frame=requestAnimationFrame(step)
     return ()=>cancelAnimationFrame(frame)
-  },[id,activity,trip,pace,finish])
+  },[id,activity,trip,target,pace,finish])
 
-  const label = name+' · '+activities[activity][0]
+  const label = name+' · '+(trip?'Walking':activityLabel(person) || activities[person.activity][0])
   const interaction = leaving ? {pointerEvents:'none','aria-hidden':true} : {
     role:'button',tabIndex:0,'aria-label':label,'aria-pressed':selected,
     onClick:()=>onPick(id),
@@ -110,7 +131,7 @@ function StreetResident({ person, selected, onPick, visiting, trip, finish, paus
       }
     },
   }
-  return <g className="dc-person" ref={element} {...interaction}>
+  return <g><g className="dc-person" ref={element} {...interaction}>
     <title>{label} · Meet this neighbor</title>
     <circle cy="-6" r="10" fill={selected ? '#fff5b8' : 'transparent'} stroke={selected ? '#99681d' : 'none'}/>
     {visiting && !trip && <g transform="translate(7 -2)">
@@ -119,16 +140,16 @@ function StreetResident({ person, selected, onPick, visiting, trip, finish, paus
       <path d="M-3 -7H3" stroke="#fffce8" strokeWidth="1.3"/>
       <circle cy="-12.5" r="2.4" fill="#915840"/>
     </g>}
-    <Person person={trip?{...person,activity}:person} wave={wave}/>
-  </g>
+    <g className="dc-facing"><Person person={{...person,activity}} wave={wave && !target}/></g>
+  </g></g>
 }
 
-export function ResidentLayer({ roster, selected, onPick, people, visits, trips, finish, paused, month }) {
+export function ResidentLayer({ buildings, roster, selected, onPick, people, visits, trips, finish, paused, month }) {
   const outside=roster.filter(p=>!p.sheltered).map(p=>p.id)
   const ids=new Set([...outside,...Object.keys(trips).map(Number)])
   const greeter=month===0?outside[0]:null
   return <g className={paused?'dc-paused':''}>
-    {Array.from(ids,id=><StreetResident key={id} person={people[id] || arrive(id)} selected={id===selected}
+    {Array.from(ids,id=><StreetResident key={id} buildings={buildings} person={people[id] || arrive(id)} selected={id===selected}
       visiting={visits.has(id)} onPick={onPick} trip={trips[id]} finish={finish}
       paused={paused} wave={id===greeter}/>)}
   </g>
@@ -136,13 +157,21 @@ export function ResidentLayer({ roster, selected, onPick, people, visits, trips,
 
 export function useResidents(game, paused) {
   const {roster, month} = game
-  const [people,setPeople]=useState({})
+  const [people,setPeople]=useState(()=>routines({},game,{},true))
   const [scene,setScene]=useState(()=>journeys(null,game))
   if (scene.roster!==roster) {
     setScene(journeys(scene,game))
-    if (month<scene.month) setPeople({})
+    if (month<scene.month) setPeople(routines({},game,{},true))
   }
-  const finish=useCallback((id,trip)=>{
+  const currentTrips=useRef(scene.trips)
+  useLayoutEffect(()=>{currentTrips.current=scene.trips},[scene.trips])
+  const finish=useCallback((id,trip,target)=>{
+    if (target) {
+      setPeople(current=>current[id]?.stop===target
+        ? {...current,[id]:{...current[id],walking:false}}
+        : current)
+      return
+    }
     setScene(current=>{
       if (current.trips[id]!==trip) return current
       const trips={...current.trips}
@@ -154,14 +183,11 @@ export function useResidents(game, paused) {
     if (paused || !roster.length) return
     const timer = window.setInterval(() => {
       if (document.hidden) return
-      setPeople(previous => {
-        const next = {}
-        for (const {id,sheltered} of roster) if (!sheltered) next[id] = stepResident(previous[id] || arrive(id))
-        return next
-      })
+      const trips=currentTrips.current
+      setPeople(previous=>routines(previous,game,trips))
     }, 1400)
     return () => window.clearInterval(timer)
-  }, [paused, roster])
+  }, [paused, game])
   const upcoming = outreachList(roster,game.teams,month+1,game.priority)
   const visits = new Set(upcoming.map(p=>p.id))
   return {...scene,people,visits,finish,paused}
@@ -174,7 +200,7 @@ export function ResidentCard({ game, residents, act, onPrograms }) {
   const record = roster.find(p=>p.id===selected)
   const path = profile(selected)
   const history = histories[path.story]
-  const label = !record ? 'Moved home' : record.sheltered ? 'In shelter' : activities[person.activity][0]
+  const label = !record ? 'Moved home' : record.sheltered ? 'In shelter' : residents.trips[selected] ? 'Walking' : activityLabel(person) || activities[person.activity][0]
   const order = [...roster.filter(p=>!p.sheltered), ...roster.filter(p=>p.sheltered)]
   const move = direction => {
     const index = order.findIndex(p=>p.id===selected)
@@ -191,7 +217,7 @@ export function ResidentCard({ game, residents, act, onPrograms }) {
     : 'Getting to know the shelter team.'
   return <div className="dc-profile">
     <div className="dc-resident-card">
-      <svg aria-hidden="true" viewBox="-13 -20 26 24"><Person person={record && !record.sheltered ? person : {...person, activity:'sit'}}/></svg>
+      <svg aria-hidden="true" viewBox="-13 -20 26 24"><Person person={record && !record.sheltered ? {...person,activity:person.walking?'walk':person.activity} : {...person,activity:'sit'}}/></svg>
       <div><b>{person.name} · {label}</b><p>{path.detail}</p><small>{person.preference.trait}</small></div>
       {order.length > 0 && <><button aria-label="Previous resident" onClick={()=>move(-1)}><ChevronLeft size={16}/></button>
         <button aria-label="Next resident" onClick={()=>move(1)}><ChevronRight size={16}/></button></>}

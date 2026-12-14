@@ -1,17 +1,54 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { districtTurn, startDistrict, TERM } from './districtEngine.js'
-import { journeys, pathMotion, route, streetPosition, stroll } from './streetMotion.js'
+import { journeys, pathMotion, route, streetPosition, sidewalkPath, places, routines } from './streetMotion.js'
 
-test('a walk into shelter starts at the exact point a stroll stopped',()=>{
+test('a trip to a shelter can interrupt a walk between blocks without teleporting',()=>{
   for (let id=0;id<150;id++) {
-    const anchor=streetPosition(id)
-    const stop=stroll(id,anchor)
-    const leg=pathMotion([anchor,stop])
-    const next=pathMotion(route(id,{from:null,to:29},stop))
-    assert.deepEqual(leg.at(1),next.at(0))
-    assert.ok(Math.abs(stop.y-anchor.y-anchor.slope*(stop.x-anchor.x))<.001)
+    const stop=places(startDistrict()).sit[0][id%12]
+    const points=sidewalkPath(streetPosition(id),stop.point)
+    const leg=pathMotion(points)
+    assert.deepEqual(leg.at(1),stop.point)
+    for(let i=2;i<points.length-1;i++){
+      assert.equal(Math.abs(points[i].x-points[i-1].x),43)
+      assert.equal(Math.abs(points[i].y-points[i-1].y),20)
+    }
+    const mid=leg.at(.43)
+    const next=pathMotion(route(id,{from:null,to:29},mid))
+    assert.deepEqual(mid,next.at(0))
   }
+})
+
+test('neighbors reserve distinct places, arrive before resting, and eat at open markets',()=>{
+  let game=districtTurn(startDistrict(),{kind:'build',type:'market',id:32})
+  const market=game.sites.find(s=>s.type==='market')
+  assert.equal(market.started,0)
+  assert.equal(market.ready,2)
+  let people=routines({},game,{},true)
+  const visits=new Set(),blocks=new Map()
+  for(let tick=0;tick<90;tick++){
+    if(tick===10 || tick===20) game=districtTurn(game,{kind:'advance'})
+    const seats=new Set()
+    const next=routines(people,game,{})
+    for(const p of Object.values(next)){
+      assert.ok(!seats.has(p.stop.key))
+      seats.add(p.stop.key)
+      if(people[p.id]?.walking) assert.equal(p,people[p.id])
+      if(p.stop.place==='market'){
+        assert.ok(game.month>=2)
+        assert.equal(p.activity,'eat')
+        assert.equal(p.stop.tile,32)
+      }
+      if(!blocks.has(p.id)) blocks.set(p.id,new Set())
+      blocks.get(p.id).add(p.stop.tile)
+      visits.add(p.activity+'-'+p.stop.place)
+      // Simulate arrival between ticks after some time in transit.
+      if(tick%3===2) next[p.id]={...p,walking:false}
+    }
+    people=next
+  }
+  for(const visit of ['eat-cart','eat-market','sit-bench','walk-pier','sleep-shade']) assert.ok(visits.has(visit),visit)
+  for(const stops of blocks.values()) assert.ok(stops.size>=3)
 })
 
 test('routes ease in and out without position jumps or overshoot',()=>{

@@ -19,7 +19,7 @@
 .dc-outline { fill:none; stroke:transparent; stroke-width:1.8; }
 .dc-preview { opacity:0; }
 .dc-place:is(:hover,:focus-visible) .dc-build-sign { opacity:0; }
-.dc-person:is(:hover,:focus-visible) circle:first-child { fill:#fff3ad; stroke:#715225; }
+.dc-person:is(:hover,:focus-visible) > circle { fill:#fff3ad; stroke:#715225; }
 .dc-place:is(:hover,:focus-visible) .dc-outline,.dc-outline.selected { stroke:#fffacc; }
 .dc-place:is(:hover,:focus-visible) .dc-model { transform:translateY(-2.5px); filter:brightness(1.1); }
 .dc-preview.selected,.dc-place:is(:hover,:focus-visible) .dc-preview { opacity:.65; }
@@ -29,6 +29,7 @@
   @keyframes dc-bob { 50% {transform:translateY(-1.5px) rotate(-2deg)} }
 }
 /* The resting pose, including the hands and feet, shares a hip pivot. */
+.dc-facing { transform:scaleX(var(--facing,1)); transition:transform .16s ease; }
 .dc-hips { transform:translateY(-5.1px); }
 .dc-leg.front { transform:rotate(-19deg); }
 .dc-leg.back { transform:rotate(19deg); }
@@ -196,4 +197,43 @@
   .dc-hall p { margin:5px 0; font-size:13px; }
   .dc-sheet .dc-tip { margin:6px 0; padding:7px 9px; }
   .dc-sheet .dc-choice { padding-block:6px; margin-bottom:5px; }
+}
+
+/* Lift from the supply stack, traverse the boom and lower over the frame. */
+.dc-trolley { transform:translateX(11px); }
+.dc-load { transform:translateY(14px); }
+@media (prefers-reduced-motion:no-preference) {
+  .dc-trolley { animation:dc-traverse 6s ease-in-out infinite; }
+  .dc-cable { transform-origin:0 5px; animation:dc-spool 6s ease-in-out infinite; }
+  .dc-load { animation:dc-hoist 6s ease-in-out infinite; }
+  .dc-builder { animation:dc-build-walk 4.8s ease-in-out infinite alternate; }
+  .dc-framing { animation:dc-raise 1.3s ease-out backwards; }
+  .dc-opened { animation:dc-finish .8s ease-out; }
+  @keyframes dc-traverse {
+    0%,21%,95%,100% { transform:translateX(24px); }
+    42%,73% { transform:translateX(1px); }
+  }
+  @keyframes dc-spool {
+    0%,57%,100% { transform:scaleY(2.25); }
+    19%,42%,73%,92% { transform:scaleY(1); }
+  }
+  @keyframes dc-hoist {
+    0%,57%,100% { transform:translateY(25.25px); }
+    19%,42%,73%,92% { transform:translateY(14px); }
+  }
+  @keyframes dc-build-walk {
+    0%,20% { transform:translate(-12px,-5.5px); }
+    50% { transform:translate(0,0); }
+    80%,100% { transform:translate(11px,-5px); }
+  }
+  @keyframes dc-raise {
+    from { opacity:0; transform:scaleY(.03); }
+    25% { opacity:1; }
+    to { opacity:1; transform:scaleY(1); }
+  }
+  @keyframes dc-finish {
+    from { transform:scaleY(.8); }
+    65% { transform:scaleY(1.035); }
+    to { transform:scaleY(1); }
+  }
 }
