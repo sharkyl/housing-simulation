@@ -104,7 +104,7 @@ export function limit(s,action) {
     if(s.cash<plan(action.type,action.id,action.features).cost) return 'Insufficient funds for this lot.'
   } else if(action.kind==='team'){
     if(!programs[action.type]) return 'Choose a program.'
-    if(s.teams.length>=3) return 'All three outreach teams are assigned.'
+    if(s.teams.length>=3) return 'All three teams are assigned.'
     if(s.teams.some(v=>v.ready>s.month)) return 'One team can train at a time.'
     if(s.teams.filter(v=>v.type===action.type).length>=2) return 'This program has both teams.'
     if(s.cash<programs[action.type].cost) return 'Insufficient startup funds.'
@@ -135,6 +135,15 @@ export function nextOpening(s) {
   }
   return null
 }
+// A game balance rule, not an estimate of real voter behavior. Shelter
+// placements help by reducing rough sleeping, with no occupancy penalty.
+export function approvalFor({outside,previous,prevented,moved,cash}) {
+  const pressure=outside<=10?3:outside<=18?2:outside<=26?0:outside<=36?-1:outside<=52?-2:-3
+  const progress=outside<previous ? 2 : prevented>=3 || moved>=4 ? 1 : 0
+  const change=Math.max(-4,Math.min(4,pressure+progress)-(cash<0?3:0))
+  return {pressure,progress,change}
+}
+
 export function districtTurn(s,a){
   if(a.kind==='wait'){
     const opening = nextOpening(s)
@@ -175,7 +184,7 @@ export function districtTurn(s,a){
     return {...s,cash:s.cash-p.cost,teams:[...s.teams,{type:a.type,ready:s.month+p.months}],report:p.name+' starts in '+p.months+(p.months===1?' month.':' months.')}
   }
   if(a.kind==='release'){
-    if(!s.teams[a.index] || s.cash<=0) return s
+    if(!s.teams[a.index]) return s
     const teams = s.teams.filter((_,i)=>i!==a.index)
     return {...s,teams,priority:teams.some(t=>t.type==='outreach') ? s.priority : null,report:'Team reassigned. Its operating cost and prevention effect end now.'}
   }
@@ -210,9 +219,9 @@ export function districtTurn(s,a){
   const sheltered = roster.filter(p=>p.sheltered).length
   const outside = need - sheltered
   const cash = s.cash + book.net
-  const shelterPressure = sheltered>32 ? 3 : 0
-  const approval = (outside<=8?3:outside<=18?1:outside<=28?-1:-4)-shelterPressure+(cash<0?-4:0)
-  const popularity = Math.min(100,Math.max(0,s.popularity+approval))
+  const previous=s.roster.filter(p=>!p.sheltered).length
+  const approval=approvalFor({outside,previous,prevented,moved,cash})
+  const popularity = Math.min(100,Math.max(0,s.popularity+approval.change))
   const opened = s.sites.filter(v=>v.ready===month).map(v=>plan(v.type,v.id,v.features).name+' opened')
   const priority = roster.some(p=>p.id===s.priority && needsSupport(p)) ? s.priority : null
   const gotBed = p => !p.sheltered && roster.some(r=>r.id===p.id && r.sheltered)
@@ -232,7 +241,7 @@ export function districtTurn(s,a){
   const report = [arrivalsNow.length+' newly seeking help',prevented+' kept housing',moved+' moved home']
   if (visits.length) report.push(visits.length+' outreach visits')
   if (opened.length && headline!==opened.join(' · ')) report.unshift(...opened)
-  const news = {month, headline, homes, summary:report.join(' · '), arrivals:arrivalsNow, local:arrivalsNow.filter(p=>p.origin!==null).length, visits:[...visited]}
+  const news = {month, approval, previous, headline, homes, summary:report.join(' · '), arrivals:arrivalsNow, local:arrivalsNow.filter(p=>p.origin!==null).length, visits:[...visited]}
   return {...s,month,cash,need,sites,roster,priority,news,approvalChange:popularity-s.popularity,
     popularity,ballot:ballots[month]?month:null,moved:s.moved+moved,prevented:s.prevented+prevented,
     changes:opened,report:news.summary}

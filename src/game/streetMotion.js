@@ -104,6 +104,36 @@ const sidewalks=roads.flatMap(t=>[-1,1].flatMap(side=>[-.32,0,.32].map(u=>({
   point:project(t.x+(t.x===3?side*.38:u),t.y+(t.x===3?u:side*.38))
 }))))
 
+// Separate bedrolls along the perimeter of each block. Never put someone
+// in the intersection, a doorway or inside a construction project.
+const edges=tiles.filter(t=>t.kind!=='road').flatMap(t=>stops([t.id],
+  [[-29,4],[29,4],[0,16],[-29,-4],[29,-4]],'edge','a sheltered corner'))
+const verges=roads.flatMap(t=>[-1,1].flatMap(side=>[-.23,.23].map(u=>({
+  key:'verge-'+t.id+'-'+side+'-'+u,place:'verge',tile:t.id,label:'the sidewalk',
+  point:project(t.x+(t.x===3?side*.42:u),t.y+(t.x===3?u:side*.42))
+}))))
+const parkRest=stops([...benchParks,...lookouts],[[-19,6],[18,5],[0,15]],'park','the park')
+function nightStops(game) {
+  const sites=new Set(game.sites.filter(s=>s.ready>game.month).map(s=>s.id))
+  const open=edges.filter(s=>!sites.has(s.tile) && tiles[s.tile].kind!=='park')
+  return [...parkRest,...open,...verges]
+}
+function nearby(point,other) {
+  return Math.abs(point.x-other.x)<19 && Math.abs(point.y-other.y)<6
+}
+function sleepSpot(person,spots,taken) {
+  const start=person.stop?.point || streetPosition(person.id)
+  const score=s=>distance(start,s.point)+(s.place==='park'?-50:s.place==='verge'?90:0)
+    + (taken.some(t=>t.tile===s.tile) ? person.social==='company'?-70:person.social==='quiet'?130:20 : 0)
+  let best=Infinity, choice
+  for (const spot of spots) {
+    if(taken.some(t=>nearby(t.point,spot.point))) continue
+    const cost=score(spot)
+    if(cost<best) { best=cost; choice=spot }
+  }
+  return choice || spots.find(s=>!taken.includes(s)) || spots[person.id%spots.length]
+}
+
 export function places(game) {
   const markets=game.sites.filter(s=>s.type==='market' && s.ready<=game.month)
   const stalls=stops(markets.map(s=>s.id),[[-20,6],[-8,12],[5,14],[18,8]],'market','the market')
@@ -116,13 +146,18 @@ export function places(game) {
   }
 }
 
-export function destination(person, options, taken) {
+export function destination(person, options, taken, occupied=new Set()) {
   const {id,activity,stop}=person
   const start=stop?.point || streetPosition(id)
   const seed=id*19+(person.outings||0)*11
   for (const group of [...options[activity],sidewalks]) {
     const available=group.filter(s=>!taken.has(s.key) && s.tile!==stop?.tile && distance(start,s.point)>42)
     if (!available.length) continue
+    const company=person.social==='company'
+    if(person.social!=='flexible' && activity!=='eat') {
+      const preferred=available.filter(s=>occupied.has(s.tile)===company)
+      if(preferred.length) available.splice(0,available.length,...preferred)
+    }
     available.sort((a,b)=>distance(start,a.point)-distance(start,b.point))
     const range=person.preference.drive==='restless' || activity==='walk' ? available.length : Math.min(5,available.length)
     return available[seed%range]
@@ -132,20 +167,48 @@ export function destination(person, options, taken) {
 
 // A need stays pending during the walk. Eating, resting and other activity
 // clocks only run after arrival. Reserve seats for people already en route.
-export function routines(previous,game,trips,initial=false) {
+export function routines(previous,game,trips,initial=false,evening=false) {
   const next={}, options=places(game)
-  const outside=game.roster.filter(p=>!p.sheltered && !trips[p.id])
+  const outside=game.roster.filter(p=>!(evening && p.sheltered) && !trips[p.id])
   const taken=new Set(outside.map(({id})=>previous[id]?.stop?.key))
-  for (const {id} of outside) {
+  const occupied=new Set(outside.map(({id})=>previous[id]?.stop?.tile))
+  const spots=evening?nightStops(game):[]
+  const sleeping=evening?outside.map(p=>previous[p.id]).filter(p=>p?.overnight).map(p=>p.stop):[]
+  for (const {id,visits,sheltered} of game.roster) {
     const prior=previous[id]
+    if (trips[id] || (evening && sheltered)) {
+      if (prior) next[id]={...prior,indoors:true,walking:false,overnight:false,stop:null}
+      continue
+    }
+    if (evening) {
+      if(prior?.overnight) {
+        next[id]=prior.walking ? prior : {...prior,fatigue:Math.max(0,prior.fatigue-7),stress:Math.max(0,prior.stress-2)}
+      } else {
+        const person=prior || arrive(id)
+        const stop=sleepSpot(person,spots,sleeping)
+        sleeping.push(stop)
+        next[id]={...person,stop,activity:'sleep',walking:true,overnight:true,indoors:false}
+      }
+      continue
+    }
+    if(prior?.overnight || prior?.indoors) {
+      const person={...prior,activity:'walk',remaining:4,overnight:false,indoors:false,
+        fatigue:prior.indoors?5:prior.fatigue,stress:prior.indoors?Math.max(0,prior.stress-15):prior.stress}
+      const stop=destination(person,options,taken,occupied)
+      taken.add(stop.key)
+      occupied.add(stop.tile)
+      next[id]={...person,stop,walking:true}
+      continue
+    }
     if (prior?.walking) {
       next[id]=prior
       continue
     }
-    const person=prior?stepResident(prior):arrive(id)
+    const person=prior?stepResident(prior,visits>0):arrive(id)
     if (!prior || prior.remaining<=1) {
-      const stop=destination(person,options,taken)
+      const stop=destination(person,options,taken,occupied)
       taken.add(stop.key)
+      occupied.add(stop.tile)
       next[id]={...person,stop,outings:(person.outings||0)+1,
         remaining:Math.max(initial?2:3,person.remaining),
         walking:!initial || person.activity==='walk' || id%3===0 && id%2===0}
@@ -156,7 +219,8 @@ export function routines(previous,game,trips,initial=false) {
 
 export function activityLabel(person) {
   if (!person?.stop) return null
-  const action={eat:'Eating at',sit:'Sitting at',walk:'Visiting',call:'Calling from',sleep:'Sleeping by'}
+  if(person.overnight) return person.walking?'Finding a place to sleep':'Sleeping outside'
+  const action={eat:'Eating at',sit:'Sitting at',walk:'Visiting',call:'Calling from',sleep:'Resting at'}
   return (person.walking?'Walking to':action[person.activity])+' '+person.stop.label
 }
 
@@ -184,7 +248,7 @@ export function pathMotion(points) {
 
 // Keep the same actor when its destination changes. A news banner closing
 // must never be able to end a walk, and reopening a save must not replay it.
-export function journeys(previous,game) {
+export function journeys(previous,game,evening=false) {
   const before=new Map(previous?.roster.map(p=>[p.id,p]))
   const after=new Map(game.roster.map(p=>[p.id,p]))
   const advancing=previous && game.month>previous.month
@@ -193,17 +257,20 @@ export function journeys(previous,game) {
   if (previous && game.month>=previous.month) {
     for (const p of previous.roster) {
       const next=after.get(p.id)
-      if (!next || (!p.sheltered && next.sheltered)) {
-        trips[p.id]={from:p.sheltered?p.shelterId:null, to:next?.shelterId ?? game.news?.homes?.[p.id] ?? 'bridge'}
-      } else if (p.sheltered && !next.sheltered) {
-        trips[p.id]={from:p.shelterId,to:null}
+      const wasInside=previous.evening && p.sheltered
+      const inside=evening && next?.sheltered
+      if (!next || (inside && (!wasInside || next.shelterId!==p.shelterId))) {
+        trips[p.id]={from:wasInside?p.shelterId:null,
+          to:next?.shelterId ?? game.news?.homes?.[p.id] ?? 'bridge',bed:!!inside,delay:inside?(p.id%9)*240:0}
+      } else if (wasInside && !inside) {
+        trips[p.id]={from:p.shelterId,to:null,delay:(p.id%11)*230}
       }
     }
     for (const [index,p] of incoming.entries()) {
       if (before.has(p.id)) continue
       const next=after.get(p.id)
-      trips[p.id]={from:p.origin ?? 'bridge', to:next ? next.shelterId : game.news.homes?.[p.id] ?? 'bridge', delay:index*190}
+      trips[p.id]={from:p.origin ?? 'bridge', to:next ? (evening?next.shelterId:null) : game.news.homes?.[p.id] ?? 'bridge', delay:index*190}
     }
   }
-  return {roster:game.roster,month:game.month,trips}
+  return {roster:game.roster,month:game.month,trips,evening}
 }

@@ -48,7 +48,8 @@ test('neighbors reserve distinct places, arrive before resting, and eat at open 
     people=next
   }
   for(const visit of ['eat-cart','eat-market','sit-bench','walk-pier','sleep-shade']) assert.ok(visits.has(visit),visit)
-  for(const stops of blocks.values()) assert.ok(stops.size>=3)
+  // Exclude residents who moved into permanent housing early in the test.
+  for(const person of Object.values(people)) assert.ok(blocks.get(person.id).size>=3)
 })
 
 test('routes ease in and out without position jumps or overshoot',()=>{

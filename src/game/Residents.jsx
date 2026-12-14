@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { activities, arrive } from './residents.js'
+import { arrive, feeling, support } from './residents.js'
 import { acceptsBed, canMove, histories, needsSupport, outreachList, profile } from './housingPaths.js'
 import { lotName, TERM } from './districtEngine'
 import { activityLabel, journeys, pathMotion, route, routines, sidewalkPath, streetPosition } from './streetMotion.js'
@@ -52,7 +52,7 @@ function depth(node,point,buildings) {
 function StreetResident({ buildings, person, selected, onPick, visiting, trip, finish, paused, wave }) {
   const { id, name, pace } = person
   const target=person.walking && !trip ? person.stop : null
-  const activity=trip || target ? 'walk' : person.activity==='walk'?'stand':person.activity
+  const activity=trip || target ? 'walk' : !person.stop || person.activity==='walk'?'stand':person.activity
   const leaving=trip && trip.to!==null
   const element=useRef(null)
   const position=useRef(!trip && !target ? person.stop?.point : null)
@@ -95,9 +95,9 @@ function StreetResident({ buildings, person, selected, onPick, visiting, trip, f
       return
     }
     const motion=pathMotion(points)
-    const duration=trip ? Math.min(7200,Math.max(1400,motion.length*14/pace)) : Math.max(1600,motion.length*36/pace)
+    const duration=trip || person.overnight ? Math.min(7800,Math.max(1200,motion.length*16/pace)) : Math.max(1600,motion.length*36/pace)
     const steps=Math.max(2,Math.round(motion.length/(trip?13:7)))
-    let elapsed=-(entering?trip.delay || 0:rising)
+    let elapsed=-(rising+(trip?.delay || (person.overnight?id%8*220:0)))
     let last=performance.now(), frame
     place(points[0],entering?0:1)
     function step(now){
@@ -117,9 +117,9 @@ function StreetResident({ buildings, person, selected, onPick, visiting, trip, f
     }
     frame=requestAnimationFrame(step)
     return ()=>cancelAnimationFrame(frame)
-  },[id,activity,trip,target,pace,finish])
+  },[id,activity,trip,target,pace,finish,person.overnight])
 
-  const label = name+' · '+(trip?'Walking':activityLabel(person) || activities[person.activity][0])
+  const label = name+' · '+(trip?.to==='winter' || typeof trip?.to==='number' && trip?.bed ? 'Heading to shelter' : trip?'Walking':activityLabel(person) || 'Getting ready')
   const interaction = leaving ? {pointerEvents:'none','aria-hidden':true} : {
     role:'button',tabIndex:0,'aria-label':label,'aria-pressed':selected,
     onClick:()=>onPick(id),
@@ -144,27 +144,34 @@ function StreetResident({ buildings, person, selected, onPick, visiting, trip, f
   </g></g>
 }
 
-export function ResidentLayer({ buildings, roster, selected, onPick, people, visits, trips, finish, paused, month }) {
-  const outside=roster.filter(p=>!p.sheltered).map(p=>p.id)
+export function ResidentLayer({ evening, buildings, roster, selected, onPick, people, visits, trips, finish, paused, month }) {
+  const outside=roster.filter(p=>!evening || !p.sheltered).map(p=>p.id)
   const ids=new Set([...outside,...Object.keys(trips).map(Number)])
   const greeter=month===0?outside[0]:null
   return <g className={paused?'dc-paused':''}>
     {Array.from(ids,id=><StreetResident key={id} buildings={buildings} person={people[id] || arrive(id)} selected={id===selected}
-      visiting={visits.has(id)} onPick={onPick} trip={trips[id]} finish={finish}
+      visiting={!evening && visits.has(id)} onPick={onPick} trip={trips[id]} finish={finish}
       paused={paused} wave={id===greeter}/>)}
   </g>
 }
 
-export function useResidents(game, paused) {
+export function useResidents(game, paused, evening) {
   const {roster, month} = game
   const [people,setPeople]=useState(()=>routines({},game,{},true))
-  const [scene,setScene]=useState(()=>journeys(null,game))
-  if (scene.roster!==roster) {
-    setScene(journeys(scene,game))
+  const [scene,setScene]=useState(()=>journeys(null,game,evening))
+  if (scene.roster!==roster || scene.evening!==evening) {
+    setScene(journeys(scene,game,evening))
     if (month<scene.month) setPeople(routines({},game,{},true))
   }
   const currentTrips=useRef(scene.trips)
   useLayoutEffect(()=>{currentTrips.current=scene.trips},[scene.trips])
+  const lastEvening=useRef(evening)
+  useLayoutEffect(()=>{
+    if(lastEvening.current===evening) return
+    lastEvening.current=evening
+    const trips=currentTrips.current
+    setPeople(previous=>routines(previous,game,trips,false,evening))
+  },[game,evening])
   const finish=useCallback((id,trip,target)=>{
     if (target) {
       setPeople(current=>current[id]?.stop===target
@@ -184,10 +191,10 @@ export function useResidents(game, paused) {
     const timer = window.setInterval(() => {
       if (document.hidden) return
       const trips=currentTrips.current
-      setPeople(previous=>routines(previous,game,trips))
+      setPeople(previous=>routines(previous,game,trips,false,evening))
     }, 1400)
     return () => window.clearInterval(timer)
-  }, [paused, game])
+  }, [paused, game, evening])
   const upcoming = outreachList(roster,game.teams,month+1,game.priority)
   const visits = new Set(upcoming.map(p=>p.id))
   return {...scene,people,visits,finish,paused}
@@ -200,7 +207,9 @@ export function ResidentCard({ game, residents, act, onPrograms }) {
   const record = roster.find(p=>p.id===selected)
   const path = profile(selected)
   const history = histories[path.story]
-  const label = !record ? 'Moved home' : record.sheltered ? 'In shelter' : residents.trips[selected] ? 'Walking' : activityLabel(person) || activities[person.activity][0]
+  const trip=residents.trips[selected]
+  const inside=record?.sheltered && residents.evening && !trip
+  const label = !record ? 'Moved home' : trip?.bed ? 'Heading to shelter' : trip ? 'Walking' : inside ? 'Sleeping indoors' : activityLabel(person) || 'Getting ready'
   const order = [...roster.filter(p=>!p.sheltered), ...roster.filter(p=>p.sheltered)]
   const move = direction => {
     const index = order.findIndex(p=>p.id===selected)
@@ -209,7 +218,7 @@ export function ResidentCard({ game, residents, act, onPrograms }) {
   const needsVisit = record && needsSupport(record)
   const team = game.teams.some(t=>t.type==='outreach')
   const shelter = !record ? '' : record.sheltered
-    ? record.shelterId === 'winter' ? 'Staying at the winter hall.' : 'Staying at '+lotName(record.shelterId)+'.'
+    ? record.shelterId === 'winter' ? 'Bed at the winter hall.' : 'Bed reserved at '+lotName(record.shelterId)+'.'
     : path.requires === 'pets' ? 'Needs a pet-friendly bed.'
     : path.requires === 'allDay' ? 'Needs 24-hour access.'
     : acceptsBed(record) ? 'Waiting for a bed.'
@@ -217,12 +226,14 @@ export function ResidentCard({ game, residents, act, onPrograms }) {
     : 'Getting to know the shelter team.'
   return <div className="dc-profile">
     <div className="dc-resident-card">
-      <svg aria-hidden="true" viewBox="-13 -20 26 24"><Person person={record && !record.sheltered ? {...person,activity:person.walking?'walk':person.activity} : {...person,activity:'sit'}}/></svg>
-      <div><b>{person.name} · {label}</b><p>{path.detail}</p><small>{person.preference.trait}</small></div>
+      <svg aria-hidden="true" viewBox="-13 -20 26 24"><Person person={{...person,activity:inside?'sleep':trip || person.walking?'walk':person.activity}}/></svg>
+      <div><b>{person.name} · {label}</b><p>{person.age} · {person.gender} · {inside?'Resting':feeling(person)}</p>
+        <small>{{company:'Likes company',quiet:'Prefers quiet',flexible:'Enjoys a mix of company and solitude'}[person.social]} · {person.preference.trait}</small></div>
       {order.length > 0 && <><button aria-label="Previous resident" onClick={()=>move(-1)}><ChevronLeft size={16}/></button>
         <button aria-label="Next resident" onClick={()=>move(1)}><ChevronRight size={16}/></button></>}
 
     </div>
+    <div className="dc-bio"><p>{path.detail}</p>{support(person) && <p>{support(person)}</p>}</div>
     {record && <div className="dc-path">
       <p>{shelter} {canMove(record) ? 'Application ready.' : 'Needs help with a housing application.'}</p>
       {needsVisit && <p>Building trust · {record.visits} of {Math.max(record.sheltered ? 0 : path.shelter || 0,path.housing)} visits {visits.has(selected) && game.month<TERM && '· Next visit scheduled'}</p>}
@@ -230,7 +241,7 @@ export function ResidentCard({ game, residents, act, onPrograms }) {
         ? <button disabled={game.cash<=0} onClick={()=>act({kind:'prioritize',id:selected})}>{game.priority===selected?'Remove priority':'Prioritize for outreach'}</button>
         : <button onClick={onPrograms}>Find an outreach team</button>)}
     </div>}
-    <details key={selected}><summary>Real story behind this fictional neighbor</summary>
+    <details key={selected}><summary>Related true story · separate from this fictional profile</summary>
       <p>{history.text} <a href={history.url} target="_blank" rel="noreferrer">{history.source} ↗</a></p>
     </details>
   </div>

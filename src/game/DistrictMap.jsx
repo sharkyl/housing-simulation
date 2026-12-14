@@ -3,6 +3,7 @@ import { Bay, ClockTower, Plot } from './Harbor'
 import { buildings, lotName, shelterOptions, tiles } from './districtEngine'
 
 import { benchParks, foodCart, project } from './streetMotion.js'
+import { NightLights } from './NightLights.jsx'
 import Construction from './Construction.jsx'
 import { ResidentLayer } from './Residents.jsx'
 const diamond='0,-20 43,0 0,20 -43,0'
@@ -96,7 +97,7 @@ function actionProps(label, activate) {
   }
 }
 
-export default function DistrictMap({game, residents, panel, tool, open, ticking, advance}) {
+export default function DistrictMap({game, residents, panel, tool, open, ticking, advance, onLight, sunset}) {
   const facades=React.useMemo(()=>ordered.flatMap(tile=>{
     const site=game.sites.find(s=>s.id===tile.id)
     const center={...project(tile.x,tile.y),id:tile.id}
@@ -144,13 +145,17 @@ export default function DistrictMap({game, residents, panel, tool, open, ticking
         {t.kind==='road' && t.id!==24 && <g transform={t.x===3?'scale(-1 1)':undefined}>
           <path d="M-22 -10L21 10" stroke="#fff0c6" strokeWidth="1.2" strokeDasharray="6 6"/>
           <path d="M-38 -2L5 18M-5 -18L38 2" stroke="#d9d3bd" strokeWidth="4.8"/>
+          {Math.abs(t.x+t.y-6)===2 && <g transform="translate(-17 8)" stroke="#3c5657">
+            <path d="M0 1V-17" strokeWidth="1.6"/><path d="M-2 -17L-3 -22H3L2 -17Z" fill="#ffeabe"/>
+            <path d="M-4 -22L0 -25L4 -22Z" fill="#365761"/>
+          </g>}
           {Math.abs(t.x+t.y-6)===1 && <path d="M-13 6L13 -6" stroke="#fff8e3" strokeWidth="6" strokeDasharray="2 2"/>}
         </g>}
         {t.kind==='park' && !tower && <Park id={t.id}/>}
         {lot&&!site && <Plot tile={t} sign={t.id===example && !picked}/>}
         {(site||rental||tower) && <ellipse cy="3" cx="4" rx="26" ry="9" fill="#4c6449" opacity=".23"/>}
         <g className="dc-model">
-          {tower && <ClockTower month={game.month} ticking={ticking} advance={advance}/>}
+          {tower && <ClockTower month={game.month} ticking={ticking} advance={advance} onLight={onLight} sunset={sunset}/>}
           {rental && <Structure/>}
           {site && (site.ready>game.month ? <Construction site={site} month={game.month} center={center}/> :
             <g className={site.ready===game.month && game.month>0?'dc-opened':''}>
@@ -163,6 +168,7 @@ export default function DistrictMap({game, residents, panel, tool, open, ticking
         {props.role && <polygon className={picked?'dc-outline selected':'dc-outline'} points={diamond} pointerEvents="none"/>}
       </g>
     })}
+    <NightLights game={game}/>
     <ResidentLayer buildings={facades} {...residents}/>
   </svg>
 }

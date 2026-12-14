@@ -26,7 +26,7 @@
 .dc-model,.dc-preview { transition:transform .16s ease,opacity .14s ease; }
 @media (prefers-reduced-motion:no-preference) {
   .dc-bob { animation:dc-bob 4.5s ease-in-out infinite; }
-  @keyframes dc-bob { 50% {transform:translateY(-1.5px) rotate(-2deg)} }
+  @keyframes dc-bob { 50% {transform:translateY(-2.4px) rotate(-3deg)} }
 }
 /* The resting pose, including the hands and feet, shares a hip pivot. */
 .dc-facing { transform:scaleX(var(--facing,1)); transition:transform .16s ease; }
@@ -236,4 +236,46 @@
     65% { transform:scaleY(1.035); }
     to { transform:scaleY(1); }
   }
+}
+
+/* The map shares one sun with the clock and the residents. */
+.dc-tide,.dc-shade,.dc-golden,.dc-lantern,.dc-beacon,.dc-bulb { opacity:0; transition:opacity 3.5s ease; }
+.dc-bulb { transition-duration:.65s; }
+.dc-game[data-light=dusk] .dc-golden { opacity:.38; }
+.dc-game[data-light=dawn] .dc-golden { opacity:.21; }
+.dc-game[data-light=dusk] .dc-shade { opacity:.27; }
+.dc-game[data-light=dawn] .dc-shade { opacity:.17; }
+.dc-game:is([data-light=night],[data-light=late]) .dc-tide { opacity:.86; }
+.dc-game[data-light=night] .dc-shade { opacity:.58; }
+.dc-game[data-light=late] .dc-shade { opacity:.65; }
+.dc-game:is([data-light=dusk],[data-light=night],[data-light=late]) :is(.dc-porch,.dc-lantern,.dc-beacon),
+.dc-game:is([data-light=dusk],[data-light=night]) .dc-room { opacity:1; }
+.dc-game:is([data-light=night],[data-light=late]) .dc-gull { opacity:0; }
+.dc-game:is([data-light=night],[data-light=late]) .dc-person .dc-blanket { fill:#f7dfa9; }
+.dc-game:is([data-light=night],[data-light=late]) .dc-clock { filter:brightness(1.45); }
+.dc-gull,.dc-clock { transition:opacity 3s,filter 3s; }
+.dc-bio { font-size:13px; margin-top:8px; }
+.dc-bio p+p { margin-top:5px; }
+@media(prefers-reduced-motion:no-preference){
+  .dc-ripples { animation:dc-drift 12s ease-in-out infinite alternate; }
+  .dc-gull { animation:dc-flight 18s ease-in-out infinite alternate; }
+  .dc-wake { animation:dc-wash 3s ease-in-out infinite alternate; }
+  .pose-sleep .dc-blanket { animation:dc-breathe 3.5s ease-in-out infinite; }
+  @keyframes dc-drift { to { transform:translate(13px,3px); opacity:.5; } }
+  @keyframes dc-flight { to { transform:translate(34px,-11px); } }
+  @keyframes dc-wash { to { transform:translateX(-5px) scaleX(1.18); opacity:.35; } }
+  @keyframes dc-breathe { 50% { transform:scaleY(1.12); } }
+}
+@media(prefers-reduced-motion:reduce){
+  .dc-facing,.dc-tide,.dc-shade,.dc-golden,.dc-lantern,.dc-beacon,.dc-bulb,.dc-gull,.dc-clock { transition:none; }
+}
+
+.dc-advisor { display:flex; align-items:center; max-width:min(415px,94vw); padding:4px; }
+.dc-advisor button { text-align:left; background:none; border-color:transparent; font-size:13px; }
+.dc-advisor small { display:block; font-size:10px; margin-bottom:3px; }
+.dc-advisor svg,.dc-choice svg { flex-shrink:0; }
+.dc-sheet button.dc-tip { text-align:left; font-weight:500; }
+.dc-program.dc-suggested { background:#f9ebcb; border-radius:9px; padding:8px; }
+@media(min-width:1000px) {
+  .dc-advisor { left:20px; transform:none; width:clamp(285px,26vw,365px); }
 }

@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { ArrowRight, BedDouble, Building2, Clock, Heart, Landmark, Store, Users, Wallet, X } from 'lucide-react'
+import { Moon, ArrowRight, BedDouble, Building2, Clock, Heart, Landmark, Store, Users, Wallet, X } from 'lucide-react'
 import HomelessPolicyGame from './HomelessPolicyGame'
 import DistrictMap from './DistrictMap'
 import { arrivals, ballots, buildings, districtTurn, ledger, limit, lotName, nextOpening, restoreDistrict, marketBonus, plan, programs, shelterOptions, startDistrict, TERM, tiles } from './districtEngine'
 import { acceptsBed } from './housingPaths'
-import { advice } from './districtAdvice'
+import { advice, recommendation } from './districtAdvice'
 import { ResidentCard, useResidents } from './Residents.jsx'
 import './neighborhood.css'
 
@@ -33,14 +33,14 @@ function Council({game,act}){
   return <section className="dc-decision" aria-label="Council vote"><h2>{ballot.title}</h2><p>{ballot.detail}</p>
     {ballot.choices.map((c,i)=><button key={c.effect} disabled={c.cost>0 && game.cash<c.cost} onClick={()=>act({kind:'vote',index:i})}><b>{c.label}</b><span>{c.hint}</span></button>)}</section>
 }
-function TeamPanel({game,act}){
+function TeamPanel({game,act,suggested}){
   return <div className="dc-teams"><p>{3-game.teams.length} teams free · Train one at a time</p>
     {Object.entries(programs).map(([type,p])=>{
       const action={kind:'team',type}, why=limit(game,action)
-      return <div key={type} className="dc-program"><h3>{p.name}</h3><span>{p.effect}</span><small>{cash(p.cost)} to start · {p.months} mo to launch · {cash(p.upkeep)}/mo</small>
+      return <div key={type} className={suggested===type?'dc-program dc-suggested':'dc-program'}><h3>{p.name}</h3><span>{p.effect}</span><small>{cash(p.cost)} to start · {p.months} mo to launch · {cash(p.upkeep)}/mo</small>
         <button disabled={!!why} onClick={()=>act(action)}>{why || 'Assign team'}</button></div>
     })}
-    {game.teams.map((t,i)=><div className="dc-team" key={i}><span>{programs[t.type].name} · {t.ready>game.month?'ready in '+(t.ready-game.month)+' mo':'active'}</span><button disabled={game.cash<=0} onClick={()=>act({kind:'release',index:i})}>Release</button></div>)}</div>
+    {game.teams.map((t,i)=><div className="dc-team" key={i}><span>{programs[t.type].name} · {t.ready>game.month?'ready in '+(t.ready-game.month)+' mo':'active'}</span><button onClick={()=>act({kind:'release',index:i})}>Release</button></div>)}</div>
 }
 function ShelterOptions({game, features, setFeatures}) {
   const outside = game.roster.filter(p=>!p.sheltered)
@@ -69,15 +69,15 @@ function SiteDetails({game, site}) {
     {shelter && <p>{b.features.length ? b.features.map(k=>shelterOptions[k].name).join(' · ') : 'Shared rooms · Overnight only'}</p>}
     {wait>0 ? <p>Opens in {wait} {wait===1?'month':'months'}.</p>
       : site.type==='homes' ? <p>{site.occupied} of {b.capacity} homes occupied.</p>
-      : shelter ? <><p><b>{occupants.length} of {beds}</b> beds occupied.</p>
+      : shelter ? <><p><b>{occupants.length} of {beds}</b> beds reserved for tonight.</p>
         {!!helped && <p>{helped} {helped===1?'guest needs':'guests need'} the extra services here to stay indoors.</p>}</>
       : <p>Open market · {cash(b.income+marketBonus(game,site.id))} income per month.</p>}
     {shelter && <p className="dc-spec">{wait>0 && b.capacity+' beds · '}{cash(b.upkeep)}/mo upkeep</p>}
     </div>
 }
 
-function BuildPanel({game,type,setType,selected,act,open}){
-  const [features,setFeatures]=useState([])
+function BuildPanel({game,type,setType,selected,act,open,options}){
+  const [features,setFeatures]=useState(options || [])
   const used=game.sites.find(v=>v.id===selected)
   if (used) {
     const guest=game.roster.find(p=>p.shelterId===used.id)
@@ -119,18 +119,19 @@ function Sheet({title, side, close, children}) {
   </dialog>
 }
 
-function CityHall({game,book,next,open,act,automatic,toggle}){
+function CityHall({game,book,next,open,act,automatic,toggle,watch,phase,tipAction}){
   const tip=advice(game,book,next)
   const opening=nextOpening(game)
   const first=game.roster.find(p=>!p.sheltered) || game.roster[0]
   return <>
     <section className="dc-hall">
       <h3>Bay District · {TERM-game.month} months to election</h3>
-      <p>{automatic?'Paused while you choose. One minute on the map is one month.':'Time is paused. Choose Next month when you’re ready.'}</p>
+      <p>{automatic?'One day and night lasts a minute. Time pauses here.':'Time is paused. Choose Next month when you’re ready.'}</p>
       <p>Find homes and finish with 55% approval and no debt.</p>
-      <p>{book.sheltered} in shelter · {book.beds-book.sheltered} beds open · {arrivals(game.month+1)} at risk next month</p>
+      <p>{book.sheltered} beds reserved · {book.beds-book.sheltered} beds open · {arrivals(game.month+1)} at risk next month</p>
     </section>
-    {tip && <p className="dc-tip"><b>Advisor</b> · {tip}</p>}
+    {tip && (tipAction?.text===tip && tipAction.view!=='hall' ? <button className="dc-choice dc-tip" onClick={tipAction.follow}>Advisor · {tip} <ArrowRight size={16}/></button> : <p className="dc-tip"><b>Advisor</b> · {tip}</p>)}
+    {phase==='day' && <button className="dc-choice" onClick={watch}>Skip to sunset <Moon size={16}/></button>}
     <button className="dc-choice" onClick={()=>open('programs')}>Outreach &amp; prevention <ArrowRight size={16}/></button>
     {first && <button className="dc-choice" onClick={()=>open('person',first.id)}>Meet residents <ArrowRight size={16}/></button>}
     <button className="dc-choice" onClick={toggle}>{automatic?'Pause automatic months':'Resume automatic months'} <Clock size={16}/></button>
@@ -144,11 +145,18 @@ function Guide({next,restart,showFull}){
   return <section className="dc-guide">
     <p><b>Choose a plot</b> to build. Green lots cost $15k more and add four beds or homes, or $4k in monthly market income.</p>
     <p><b>Meet a neighbor</b> to learn what would help. Tap a rental building to send outreach or help people stay housed.</p>
-    <p><b>Tap the clock tower</b> to pause, check your budget or skip ahead. Each turn of the long hand takes one minute and starts a new month. Time stops while you make decisions or leave this tab. You have 18 months to win 55% approval without going into debt.</p>
+    <p><b>Tap the clock tower</b> to pause, check your budget or skip ahead. Each minute shows one day and night. At sunset people with a bed head indoors. The rest find a place to sleep outside. A new month begins after dawn. Time stops while you make decisions or leave this tab. You have 18 months to win 55% approval without going into debt.</p>
     <details><summary>City books &amp; election rules</summary>
       <p>Next month brings in {cash(next.income)} and costs {cash(next.upkeep)}. Buildings start earning and charging upkeep when they open.</p>
-      <p>Popularity rises with 18 or fewer people outside and falls above 18. More than 32 people in shelter costs 3 points a month. Debt costs 4 points and freezes new orders.</p>
+      <p>Approval rises with 18 or fewer people without beds, holds steady at 19–26 and falls by 1–3 points above 26. A drop in people outside earns 2 points. Otherwise, preventing 3 arrivals or housing 4 earns 1 point. Gains cap at 4. Debt costs 3 points and freezes new orders. You can still release teams.</p>
       <p>Each month one person plus one per 12 occupied beds can find a home elsewhere, up to three in total. Residents can move straight into housing.</p>
+    </details>
+    <details><summary>Who lives here &amp; sources</summary>
+      <p>These are fictional adults. Each group of 100 reflects selected California survey results. In the survey, 4% were 18–24, 44% were 50 or older, 69% were cisgender men, 30% cisgender women and 1% transgender, nonbinary or gender nonconforming.</p>
+      <p>66% reported current mental health symptoms and 24% reported current problems related to substance use. These can overlap. No diagnosis or treatment is required for housing.</p>
+      <p>We shuffle these traits independently. Personal routines, feelings, costs and approval scores are game rules. The district doesn’t predict local outcomes.</p>
+      <p><a href="https://homelessness.ucsf.edu/sites/default/files/2026-04/CASPEH_Report_62023_v4.pdf" target="_blank" rel="noreferrer">UCSF California study ↗</a> · <a href="https://homelessness.ucsf.edu/BehavioralHealth" target="_blank" rel="noreferrer">Behavioral health findings ↗</a></p>
+      <p><a href="https://www.usich.gov/federal-strategic-plan/improve-effectiveness-homelessness-response-systems" target="_blank" rel="noreferrer">USICH shelter and outreach guidance ↗</a> · <a href="https://sites.nd.edu/james-sullivan/files/2023/04/SCC_homelessness_prevention-8-1.pdf" target="_blank" rel="noreferrer">Santa Clara prevention trial ↗</a></p>
     </details>
     <a className="dc-choice" href="/">← Housing Sim</a>
     <button className="dc-choice" onClick={showFull}>Full policy simulator ↗</button>
@@ -184,22 +192,47 @@ export default function NeighborhoodGame(props){
   const flash=notice?.monthly ? game.news : null
   const kind=panel?.kind || (notice?.monthly && decision)
   const paused=!!kind || full || !!decision
-  const residents=useResidents(game, !!kind || full)
+  const [phase,setPhase]=useState('day')
+  const [sunset,setSunset]=useState(null)
+  const evening=['dusk','night','late'].includes(phase)
+  const residents=useResidents(game,paused,evening)
+  const [showTip,setShowTip]=useState(false)
+  const advised=useRef(-1)
   const advance=useCallback(()=>{
     dispatch({kind:'advance'})
     setNotice({monthly:true})
   },[])
   const [book,next]=useMemo(()=>[ledger(game),ledger(game,game.month+1)],[game])
-  function open(view,id) {
+  const tip=useMemo(()=>recommendation(game,book,next),[game,book,next])
+  const tipAction=tip && {...tip,follow:()=>{
+    open(tip.view,tip.id,tip)
+  }}
+  // A single brief recommendation at the start and when pressure builds.
+  // Leave the same advice in the tower after the map clears.
+  useEffect(()=>{
+    if(!tip || paused || notice || game.month===advised.current || (book.outside<18 && tip.type!=='market' && game.cash+next.net>=0)) return
+    const start=window.setTimeout(()=>{
+      advised.current=game.month
+      setShowTip(true)
+    },game.month===0?3500:600)
+    const end=window.setTimeout(()=>setShowTip(false),game.month===0?13500:10500)
+    return ()=>{window.clearTimeout(start);window.clearTimeout(end);setShowTip(false)}
+  },[game,book,tip,paused,notice])
+  function open(view,id,suggestion) {
     setNotice(null)
-    setPanel({kind:decision || view,id})
-    if(view==='lot') setType('shelter')
+    setPanel({kind:decision || view,id,suggestion})
+    if(view==='lot') setType(suggestion?.type || 'shelter')
   }
   function close(){
     setPanel(null)
     setNotice(null)
   }
   function act(action){
+    if(action.kind==='restart') {
+      advised.current=-1
+      setSunset(null)
+      setPhase('day')
+    }
     dispatch(action)
     if (action.kind==='prioritize') return
     setPanel(null)
@@ -238,21 +271,25 @@ export default function NeighborhoodGame(props){
   const side=lot ? (lot.x>lot.y?'dc-left':'dc-right') : ''
   const crews=2-game.sites.filter(s=>s.ready>game.month).length
   const restart=()=>act({kind:'restart'})
-  return <main className="dc-game" aria-label={practice?'Bay District practice · unsaved':'Bay District'}>
-    <DistrictMap game={game} residents={people} panel={panel} tool={type} open={open} ticking={automatic && !paused} advance={advance}/>
+  return <main className="dc-game" data-light={phase} aria-label={practice?'Bay District practice · unsaved':'Bay District'}>
+    <DistrictMap game={game} residents={people} panel={panel} tool={type} open={open} ticking={automatic && !paused} advance={advance} onLight={setPhase} sunset={sunset}/>
+    {showTip && tipAction && !kind && !notice && <aside className="dc-flash dc-advisor">
+      <button onClick={tipAction.follow}><span><small>City advisor · {book.outside} without a bed</small>{tip.text}</span><ArrowRight size={18}/></button>
+      <button aria-label="Dismiss advice" onClick={()=>setShowTip(false)}><X size={17}/></button>
+    </aside>}
     {notice && !kind && <aside className="dc-flash" role="status" onClick={close}>
-      {flash ? <><Headlines news={flash}/><p>{book.outside} outside · {cash(game.cash)} left · {game.popularity}% approval</p></>
+      {flash ? <><Headlines news={flash}/><p>{book.outside} without a bed · {cash(game.cash)} · {game.popularity}% approval ({game.approvalChange>0?'+':''}{game.approvalChange})</p></>
         : <><b>{game.report}</b><p>{automatic?'Time is running. Tap the clock tower to pause or skip ahead.':'Tap the clock tower to advance a month.'}</p></>}
     </aside>}
     {kind && <Sheet key={kind} title={title} side={side} close={close}>
       <div className="dc-stats">
-        <span><Wallet/>{cash(game.cash)}</span><span><Heart/>{game.popularity}% approval</span><span><Users/>{book.outside} outside</span>
+        <span><Wallet/>{cash(game.cash)}</span><span><Heart/>{game.popularity}% approval</span><span><Users/>{book.outside} without a bed</span>
       </div>
       <div className="dc-date"><span>{date(game.month)}{practice?' · Practice':''}</span>
         <span>{signed(next.net)} next month{lot&&!site?' · '+crews+'/2 crews free':''}</span></div>
-      {kind==='hall' && <CityHall game={game} book={book} next={next} open={open} act={act} automatic={automatic} toggle={toggle}/>}
-      {kind==='lot' && <BuildPanel game={game} type={type} setType={setType} selected={lot.id} act={act} open={open}/>}
-      {kind==='programs' && <TeamPanel game={game} act={act}/>}
+      {kind==='hall' && <CityHall game={game} book={book} next={next} open={open} act={act} automatic={automatic} toggle={toggle} phase={phase} tipAction={tipAction} watch={()=>{setSunset(game.month);close()}}/>}
+      {kind==='lot' && <BuildPanel game={game} type={type} setType={setType} selected={lot.id} options={panel.suggestion?.features} act={act} open={open}/>}
+      {kind==='programs' && <TeamPanel game={game} act={act} suggested={panel.suggestion?.type}/>}
       {kind==='person' && <ResidentCard game={game} residents={people} act={act} onPrograms={()=>open('programs')}/>}
       {kind==='guide' && <Guide next={next} restart={restart} showFull={()=>{close();setFull(true)}}/>}
       {decision && game.news && <div className="dc-tip"><Headlines news={game.news}/></div>}
